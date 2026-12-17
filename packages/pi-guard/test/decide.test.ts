@@ -187,3 +187,57 @@ describe("decide properties", () => {
     )
   })
 })
+
+// Rows for the built-in tool names and input shapes (plan ch.05) and DecideRequest's doc comments.
+const addedRows: [string, Partial<DecideRequest>, Verdict, Verdict][] = [
+  // DecideRequest.roots: "An empty list means `[cwd]`".
+  [
+    "read inside with roots: []",
+    { tool: "read", input: { path: "src/a.ts" }, roots: [] },
+    "allow",
+    "allow",
+  ],
+  ["grep inside", { tool: "grep", input: { pattern: "x", path: "src" } }, "allow", "allow"],
+  ["find inside", { tool: "find", input: { path: "src" } }, "allow", "allow"],
+  ["edit inside", { tool: "edit", input: { path: "src/a.ts" } }, "allow", "allow"],
+  ["apply_patch inside", { tool: "apply_patch", input: { path: "src/a.ts" } }, "allow", "allow"],
+  ["write with file_path", { tool: "write", input: { file_path: "src/a.ts" } }, "allow", "allow"],
+  // An empty path names no target: a write has nowhere to go, so trusted mode must ask.
+  ["write with an empty path", { tool: "write", input: { path: "" } }, "ask", "deny"],
+  ["plain powershell", { tool: "powershell", input: { command: "ls" } }, "allow", "deny"],
+  [
+    "bash with a non-string command",
+    { tool: "bash", input: { command: ["rm -rf /"] } },
+    "allow",
+    "deny",
+  ],
+]
+
+describe("decide: built-in tool names and input shapes", () => {
+  it.each(addedRows)("%s", (_name, request, trusted, restricted) => {
+    expect(verdicts(request)).toEqual([trusted, restricted])
+  })
+})
+
+describe("isSensitivePath / isDestructiveCommand: spacing and flag order", () => {
+  it.each(["/w/.env/", "/w/id_rsa.bak"])("%s is sensitive", (path) =>
+    expect(isSensitivePath(path)).toBe(true),
+  )
+
+  it.each([
+    "rm  -rf build",
+    "rm  -fr build",
+    "rm -vrf build",
+    "rm -rvf build",
+    "rm -vfr build",
+    "rm -fvr build",
+    "git push  --force origin main",
+    "git push origin main --force",
+    "git  reset --hard HEAD~1",
+    "git reset  --hard HEAD~1",
+    "mkfs -t ext4 /dev/sda1",
+    "format  c:",
+    "del  /s /q build",
+    "del /qs build",
+  ])("%s is destructive", (command) => expect(isDestructiveCommand(command)).toBe(true))
+})

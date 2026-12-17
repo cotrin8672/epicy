@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import { parseJobCommand, resolveWaitSeconds } from "../src/domain/command.ts"
 import {
   BoundedLog,
+  cleanOutput,
   collapseProgress,
   headWithinBytes,
   logText,
@@ -138,4 +139,66 @@ describe("BoundedLog on large logs (plan ch.06: > 32 MiB must not hang)", () => 
     expect(head.at(0)).toBe("あ")
     expect(tail.at(-1)).toBe("あ")
   }, 5_000)
+})
+
+describe("output cleanup: more escape and blank-line cases", () => {
+  it("strips a two-byte escape (ESC M)", () => {
+    expect(stripAnsi("\u001bM")).toBe("")
+  })
+  it.each([
+    ["a\n\nb", "a\n\nb"],
+    ["\r", ""],
+  ])("collapseProgress(%j) = %j", (input, expected) => {
+    expect(collapseProgress(input)).toBe(expected)
+  })
+  it("cleanOutput strips escapes first and then collapses progress", () => {
+    expect(cleanOutput("\u001b[31m10%\r20%\u001b[0m")).toBe("20%")
+  })
+})
+
+describe("BoundedLog: chunks around the head boundary", () => {
+  const snap = (max: number, ...chunks: string[]) => {
+    const log = new BoundedLog(max)
+    for (const chunk of chunks) log.append(chunk)
+    return log.snapshot()
+  }
+  it("drops whole old chunks once the tail budget is covered", () => {
+    expect(snap(8, "abcdefg", "hi", "jk")).toEqual({
+      head: "abcd",
+      tail: "hijk",
+      omittedBytes: 3,
+      totalBytes: 11,
+    })
+  })
+  it("keeps the newest bytes of a tail that ends with a short chunk", () => {
+    expect(snap(8, "abcd", "efgh", "ij")).toEqual({
+      head: "abcd",
+      tail: "ghij",
+      omittedBytes: 2,
+      totalBytes: 10,
+    })
+  })
+  it("logText joins head and tail when nothing was omitted", () => {
+    expect(logText(snap(16, "hello ", "world"))).toBe("hello world")
+  })
+})
+
+describe("parseJobCommand: spacing and numbers", () => {
+  it.each([
+    ["pi-job  wait job-3", { action: "wait", jobId: "job-3", seconds: undefined }],
+    ["pi-job wait  job-3", { action: "wait", jobId: "job-3", seconds: undefined }],
+    ["pi-job wait job-3  2.5", { action: "wait", jobId: "job-3", seconds: 2.5 }],
+    ["pi-job wait job-3 12", { action: "wait", jobId: "job-3", seconds: 12 }],
+    ["pi-job wait job-3 2.55", { action: "wait", jobId: "job-3", seconds: 2.55 }],
+    ["pi-job  stop job-12", { action: "stop", jobId: "job-12" }],
+    ["pi-job stop  job-12", { action: "stop", jobId: "job-12" }],
+  ])("%j is a management command", (command, expected) => {
+    expect(parseJobCommand(command)).toEqual(expected)
+  })
+  it.each(["echo pi-job wait job-3", "pi-job wait job-3 && echo done"])(
+    "%j goes to the shell",
+    (command) => {
+      expect(parseJobCommand(command)).toBeUndefined()
+    },
+  )
 })

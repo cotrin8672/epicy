@@ -122,3 +122,68 @@ describe("reclaimableTokens", () => {
     expect(reclaimableTokens([{ chars: 80, age: 5 }], 0)).toBe(0)
   })
 })
+
+describe("decide: the numbers of plan ch.09 that the verdict table does not show", () => {
+  it("leaves T, H, trigger and needed unknown when W is unknown", () => {
+    expect(decide(input({ windowTokens: undefined }))).toMatchObject({
+      limit: null,
+      headroom: null,
+      trigger: null,
+      needed: null,
+    })
+  })
+  it("leaves only the headroom unknown when U is unknown", () => {
+    expect(decide(input({ usedTokens: null }))).toMatchObject({
+      limit: 114_688,
+      headroom: null,
+      trigger: 12_288,
+      needed: 8192,
+    })
+  })
+  it("needed is the larger of minSavedTurns*G and 0.05T", () => {
+    // W=1,000,000, R=0 => T=1,000,000; 0.05T = 50,000 beats 2 * 4096.
+    expect(decide(input({ windowTokens: 1_000_000, reserveTokens: 0 })).needed).toBe(50_000)
+  })
+  it.each([
+    ["T=15616 < keepRecentTokens=20000", { windowTokens: 32_000, usedTokens: 1_000 }],
+    ["T=20000 == keepRecentTokens=20000", { windowTokens: 36_384, usedTokens: 1_000 }],
+  ] as const)("%s => delegate", (_name, over) => {
+    expect(decide(input(over)).verdict).toBe("delegate")
+  })
+})
+
+describe("growthP75 sorts its samples", () => {
+  it.each([
+    [[4000, 3000, 2000, 1000], 3000],
+    [[5000, 1000, 4000, 2000, 3000], 4000],
+  ])("%o => %i", (samples, expected) => {
+    expect(growthP75(samples)).toBe(expected)
+  })
+})
+
+describe("reclaimableTokens: age order and the protected window", () => {
+  it("protects by age, not by the order the samples arrive in", () => {
+    // 40000 / 10000 / 15000 / 1000 tokens; current turn + newest 20000 protected => only age 3 freed.
+    const samples = [
+      { chars: 160_000, age: 3 },
+      { chars: 40_000, age: 1 },
+      { chars: 4000, age: 0 },
+      { chars: 60_000, age: 2 },
+    ]
+    expect(reclaimableTokens(samples, 20_000)).toBe(39_968)
+  })
+  it("never trims the current turn, even with an empty protected window", () => {
+    expect(reclaimableTokens([{ chars: 4000, age: 0 }], 0)).toBe(0)
+  })
+  it("trims once the protected window is exactly full", () => {
+    expect(
+      reclaimableTokens(
+        [
+          { chars: 40_000, age: 0 },
+          { chars: 16_000, age: 1 },
+        ],
+        10_000,
+      ),
+    ).toBe(3968)
+  })
+})

@@ -143,3 +143,53 @@ describe("parseChildOutput / childStatus", () => {
     expect(childStatus({ ...output, requests: 1 }, { exitCode, cancelled })).toBe(expected)
   })
 })
+
+describe("parseChildOutput: only the records the parent relies on (docs/json.md)", () => {
+  it("counts one request per assistant message_end and reads aborted from agent_settled", () => {
+    const lines = [
+      '{"type":"message_update","message":{"role":"assistant","content":[{"type":"text","text":"draft"}]}}',
+      '{"type":"message_end"}',
+      '{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"status: completed"}],"stopReason":"stop"}}',
+      '{"type":"agent_settled","aborted":true}',
+    ]
+    expect(parseChildOutput(lines.join("\n"))).toEqual({
+      text: "status: completed",
+      requests: 1,
+      stopReason: "stop",
+      aborted: true,
+    })
+  })
+  it("does not take aborted from a record that is not agent_settled", () => {
+    const line =
+      '{"type":"message_end","aborted":true,"message":{"role":"assistant","content":[{"type":"text","text":"ok"}],"stopReason":"stop"}}'
+    expect(parseChildOutput(line)).toMatchObject({ text: "ok", aborted: false })
+  })
+  it("ignores JSON lines that are not objects", () => {
+    expect(parseChildOutput('null\n42\n"x"\n')).toEqual({
+      text: "",
+      requests: 0,
+      stopReason: undefined,
+      aborted: false,
+    })
+  })
+  it("keeps only text blocks whose text is a string", () => {
+    const line =
+      '{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":42},{"type":"thinking","text":"internal"},null],"stopReason":"stop"}}'
+    expect(parseChildOutput(line).text).toBe("")
+  })
+  it("treats a non-string stopReason as unknown", () => {
+    expect(
+      parseChildOutput(
+        '{"type":"message_end","message":{"role":"assistant","content":[],"stopReason":null}}',
+      ).stopReason,
+    ).toBeUndefined()
+  })
+  it("treats a whitespace-only answer as no answer", () => {
+    expect(
+      childStatus(
+        { text: " \n", requests: 1, stopReason: "stop", aborted: false },
+        { exitCode: 0, cancelled: false },
+      ),
+    ).toBe("failed")
+  })
+})
