@@ -64,10 +64,16 @@ const table: [string, Partial<DecideRequest>, Verdict, Verdict][] = [
   ["destructive bash", { tool: "bash", input: { command: "rm -rf build" } }, "ask", "deny"],
   ["unknown tool", { tool: "mcp__docs__search" }, "ask", "deny"],
   [
-    "unknown tool with readOnlyHint",
+    "unknown tool with readOnlyHint (unverified: trusted only)",
     { tool: "mcp__docs__search", readOnlyHint: true },
     "allow",
-    "allow",
+    "deny",
+  ],
+  [
+    "allowTools never overrides path rules",
+    { tool: "read", input: { path: ".env" }, allowTools: ["read"] },
+    "ask",
+    "deny",
   ],
   ["tool in allowTools", { tool: "mcp__x", allowTools: ["mcp__x"] }, "allow", "allow"],
 ]

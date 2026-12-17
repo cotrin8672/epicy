@@ -11,9 +11,9 @@ export type DecideRequest = {
   cwd: string
   /** Allowed roots, absolute or relative to `cwd`. An empty list means `[cwd]`. */
   roots: readonly string[]
-  /** Author-declared annotation of the tool. Unverified; only used for tools guard cannot classify. */
+  /** Author-declared annotation of the tool. Unverified, so trusted mode only, and only for tools guard cannot classify. */
   readOnlyHint: boolean
-  /** Tool names that are always allowed. */
+  /** Tools guard cannot classify that the user allows anyway. Never overrides path or shell rules. */
   allowTools: readonly string[]
   paths: Paths
 }
@@ -65,8 +65,6 @@ export function decide(request: DecideRequest): Decision {
   const { tool, input, mode, cwd, roots, readOnlyHint, allowTools, paths } = request
   const blocked: Verdict = mode === "restricted" ? "deny" : "ask"
 
-  if (allowTools.includes(tool)) return { verdict: "allow", reason: "listed in allowTools" }
-
   if (READ_TOOLS.has(tool) || WRITE_TOOLS.has(tool)) {
     const action = READ_TOOLS.has(tool) ? "read" : "write"
     const raw = pathOf(input)
@@ -94,6 +92,8 @@ export function decide(request: DecideRequest): Decision {
     return { verdict: "allow", reason: "shell command" }
   }
 
-  if (readOnlyHint) return { verdict: "allow", reason: "tool declares readOnlyHint" }
+  if (allowTools.includes(tool)) return { verdict: "allow", reason: "listed in allowTools" }
+  if (readOnlyHint && mode === "trusted")
+    return { verdict: "allow", reason: "tool declares readOnlyHint" }
   return { verdict: blocked, reason: "unclassified tool" }
 }

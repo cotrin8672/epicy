@@ -37,7 +37,7 @@ it("shows a quiet file next to a busy one", async () => {
     isError: false,
     text: expect.stringContaining("only needle here"),
   })
-  expect(result.text.split("\n")[0]).toBe("6 matches in 2 files")
+  expect(result.text.split("\n")[0]).toBe("6 matches in 2 files (more may exist)")
 })
 
 it.each([

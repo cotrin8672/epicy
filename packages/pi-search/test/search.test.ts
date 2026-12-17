@@ -134,9 +134,7 @@ describe("summarize + formatResults", () => {
   it("never claims an exact count after stopping early", () => {
     const details = summarize([m("a.txt", 1)], { limit: 50, perFile: 5, stoppedEarly: true })
     expect(details).toMatchObject({ truncated: true, countExact: false })
-    expect(formatResults(details).split("\n")[0]).toBe(
-      "1 match in 1 file (stopped early; more may exist)",
-    )
+    expect(formatResults(details).split("\n")[0]).toBe("1 match in 1 file (more may exist)")
   })
   it("says how many files were left out by the limit", () => {
     const details = summarize([m("a.txt", 1), m("b.txt", 2)], {
@@ -160,5 +158,16 @@ describe("summarize + formatResults", () => {
       }),
     )
     expect(text).toContain(`  1: ${"x".repeat(200)}…`)
+  })
+})
+
+describe("countExact with rg --max-count", () => {
+  it("is not exact once a file reached perFile, because rg skipped the rest of that file", () => {
+    const details = summarize([m("a", 1), m("a", 2), m("b", 3)], {
+      limit: 50,
+      perFile: 2,
+      stoppedEarly: false,
+    })
+    expect(details).toMatchObject({ countExact: false, truncated: true })
   })
 })

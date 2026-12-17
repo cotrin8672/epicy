@@ -79,16 +79,22 @@ function readJson(path: string): JsonObject {
   }
 }
 
-/** Reads ~/.pi/agent/harness.json and, for trusted projects, .pi/harness.json. */
+/**
+ * Reads ~/.pi/agent/harness.json and, for trusted projects, .pi/harness.json.
+ * `userOnly`: ignore the project file. For permission-like sections (guard, web), so a project can
+ * never widen what the user allowed (plan ch.02).
+ */
 export function loadConfig<S extends TObject>(
   ctx: Pick<ExtensionContext, "cwd" | "model" | "isProjectTrusted">,
   name: string,
   schema: S,
   defaults: Static<S>,
+  options: { userOnly?: boolean } = {},
 ): ConfigResult<Static<S>> {
   try {
     const layers = [readJson(join(getAgentDir(), "harness.json"))]
-    if (ctx.isProjectTrusted()) layers.push(readJson(join(ctx.cwd, ".pi", "harness.json")))
+    if (!options.userOnly && ctx.isProjectTrusted())
+      layers.push(readJson(join(ctx.cwd, ".pi", "harness.json")))
     const modelKey = ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : undefined
     return resolveConfig(name, schema, defaults, layers, modelKey)
   } catch (error) {

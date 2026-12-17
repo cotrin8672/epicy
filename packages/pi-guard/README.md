@@ -19,7 +19,10 @@ pi install npm:@epicy/pi-guard
 | tools declaring `readOnlyHint`, tools in `allowTools`   | allow                                     | allow      |
 | any other tool                                          | ask                                       | deny       |
 
-- Paths are resolved through symlinks/junctions; comparison ignores case on Windows.
+- Settings are read from `~/.pi/agent/harness.json` only: a project file can never relax the guard.
+- An invalid `plugins.guard` section denies every tool call instead of turning the guard off.
+- Paths are resolved through symlinks/junctions; comparison ignores case on Windows. A path that
+  cannot be resolved is denied.
 - Without a UI (print/JSON mode) every "ask" is a deny. An approval covers one call only.
 - `/hguard` shows the effective settings.
 

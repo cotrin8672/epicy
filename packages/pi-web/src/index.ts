@@ -27,7 +27,8 @@ const defaults: Config = {
 
 export default function web(pi: ExtensionAPI) {
   pi.on("session_start", (_event, ctx) => {
-    const { config, diagnostics } = loadConfig(ctx, "web", schema, defaults)
+    // User-level only: a project file cannot open outbound requests (plan ch.02).
+    const { config, diagnostics } = loadConfig(ctx, "web", schema, defaults, { userOnly: true })
     for (const message of diagnostics) ctx.ui.notify(message, "warning")
     if (!config?.enabled) return
     // Never shadow an existing web_fetch (plan ch.10: existing equivalents are used as they are).

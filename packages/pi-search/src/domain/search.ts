@@ -68,10 +68,14 @@ export function summarize(
   options: { limit: number; perFile: number; stoppedEarly: boolean },
 ): SearchDetails {
   const selected = roundRobin(matches, options.limit, options.perFile)
+  // rg --max-count skips the rest of a file that reached perFile, so its total is unknown too.
+  const byFile = Map.groupBy(matches, (match) => match.file)
+  const capped = [...byFile.values()].some((group) => group.length >= options.perFile)
+  const countExact = !options.stoppedEarly && !capped
   return {
     matches: selected,
-    truncated: options.stoppedEarly || selected.length < matches.length,
-    countExact: !options.stoppedEarly,
+    truncated: !countExact || selected.length < matches.length,
+    countExact,
     filesSeen: new Set(matches.map((match) => match.file)).size,
   }
 }
@@ -85,7 +89,7 @@ export function formatResults({
 }: SearchDetails): string {
   if (matches.length === 0) return "No matches."
   const byFile = Map.groupBy(matches, (match) => match.file)
-  const note = truncated ? (countExact ? " (truncated)" : " (stopped early; more may exist)") : ""
+  const note = truncated ? (countExact ? " (truncated)" : " (more may exist)") : ""
   const files =
     byFile.size === filesSeen
       ? plural(filesSeen, "file", "files")

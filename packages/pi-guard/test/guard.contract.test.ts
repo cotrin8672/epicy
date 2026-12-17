@@ -57,3 +57,25 @@ it("trusted without a UI: an ask becomes a deny (destructive bash never runs)", 
   expect(toolResults()).toMatchObject([{ toolName: "bash", isError: true }])
   expect(existsSync(join(h.dir, "keep", "me.txt"))).toBe(true)
 })
+
+it("an invalid guard config fails closed: every tool call is denied", async () => {
+  h = await createPiHarness({
+    extensions: [guard],
+    files: {
+      "a.txt": "hello",
+      "harness.json": JSON.stringify({ plugins: { guard: { mode: "paranoid" } } }),
+    },
+    responses: [
+      fauxAssistantMessage(fauxToolCall("read", { path: "a.txt" })),
+      fauxAssistantMessage("done"),
+    ],
+  })
+  await h.session.prompt("go")
+  expect(toolResults()).toMatchObject([
+    {
+      toolName: "read",
+      isError: true,
+      content: [{ text: expect.stringContaining("invalid plugins.guard") }],
+    },
+  ])
+})

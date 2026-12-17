@@ -15,7 +15,7 @@ pi install npm:@epicy/pi-web
 - HTML is converted to Markdown ([turndown](https://github.com/mixmark-io/turndown)); text and JSON
   are returned as they are; other content types are an error.
 - The result is framed as untrusted data and carries `requestedUrl`, `finalUrl`, `fetchedAt`, `truncated`.
-- Off by default. Never replaces an existing `web_fetch` tool.
+- Off by default, and only `~/.pi/agent/harness.json` can turn it on. Never replaces an existing `web_fetch` tool.
 
 ```json
 { "plugins": { "web": { "enabled": true, "timeoutMs": 10000, "maxBytes": 100000 } } }
