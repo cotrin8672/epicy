@@ -49,6 +49,12 @@ describe("resolvePersona (plan ch.11)", () => {
       ALL,
       "must not include local tools (read)",
     ],
+    [
+      "web_searcher",
+      { personas: ["web_searcher"], webTools: ["web_search", "apply_patch", "codemode"] },
+      [...ALL, "apply_patch", "codemode"],
+      "must not include local tools (apply_patch, codemode)",
+    ],
   ])("%s is refused (%o)", (agent, config, parent, reason) => {
     expect(resolvePersona(agent, config, parent)).toEqual({
       ok: false,

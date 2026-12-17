@@ -206,3 +206,27 @@ it("cuts a child's answer to 16 KiB so one subagent cannot flood the parent", as
   expect(result?.text.endsWith("[truncated]")).toBe(true)
   expect(Buffer.byteLength(result?.text ?? "")).toBeLessThan(16 * 1024 + 200)
 })
+
+it("refuses a child model from another provider (no data to unintended connections)", async () => {
+  let started = 0
+  const runChild: RunChild = async () => (started++, { stdout: answer("ok"), exitCode: 0 })
+  h = await createPiHarness({
+    extensions: [createSubagents({ runChild })],
+    files: { "harness.json": config() },
+    responses: [
+      fauxAssistantMessage(
+        fauxToolCall("spawn_subagent", {
+          agent: "explorer",
+          task: "x",
+          model: "other-provider/big-model",
+        }),
+      ),
+      fauxAssistantMessage("done"),
+    ],
+  })
+  await h.session.prompt("go")
+  expect(results()).toEqual([
+    { isError: true, text: expect.stringContaining("must use the current provider") },
+  ])
+  expect(started).toBe(0)
+})

@@ -129,6 +129,9 @@ export default function adaptiveEdit(pi: ExtensionAPI) {
               result.error.kind === "ambiguous" ? "ambiguous" : "error",
               describe(result.error, params.path),
             )
+          // Re-check right before writing (plan ch.08): editors outside Pi do not take Pi's lock.
+          if (!(await unchanged(real, current)))
+            return fail(ctx, "stale", `stale: ${params.path} changed while editing`)
           await writeFile(real, result.bytes)
           reads.set(real, { hash: versionOf(result.bytes), full: seen.full })
           emit(ctx, "ok")
@@ -177,6 +180,8 @@ export default function adaptiveEdit(pi: ExtensionAPI) {
           }
           const bytes = encodeLike(params.content, decoded?.ok ? decoded : undefined)
           // "wx" refuses to create a file someone else created after our check.
+          if (existing && !(await unchanged(real, existing)))
+            return fail(ctx, "stale", `stale: ${params.path} changed while writing`)
           await writeFile(real, bytes, existing ? {} : { flag: "wx" })
           reads.set(real, { hash: versionOf(bytes), full: true })
           emit(ctx, "ok")
@@ -185,6 +190,11 @@ export default function adaptiveEdit(pi: ExtensionAPI) {
       },
     })
   }
+}
+
+async function unchanged(path: string, expected: Uint8Array): Promise<boolean> {
+  const now = await readExisting(path)
+  return now !== undefined && Buffer.from(now).equals(expected)
 }
 
 /** The file's bytes, or undefined when it does not exist. Any other read error is thrown. */

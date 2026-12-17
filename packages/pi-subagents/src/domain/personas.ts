@@ -17,6 +17,8 @@ export type ResolvedPersona =
 
 const REPORT = "Answer with: status (completed or partial), summary, evidence, open questions."
 const READ_ONLY = ["read", "grep", "find", "ls", "search"]
+// Tools that reach local files or run code in other ways; never a web capability.
+const NOT_WEB = ["apply_patch", "codemode", "tool_search"]
 
 const PERSONAS: Record<string, { tools: readonly string[] | "web"; instructions: string }> = {
   explorer: {
@@ -54,16 +56,19 @@ export function resolvePersona(
       ok: false,
       reason: "set plugins.subagents.webTools to a web search tool and web_fetch",
     }
+  // A web persona never touches local files: local tools in webTools are a configuration error.
+  const local =
+    persona.tools === "web"
+      ? wanted.filter((tool) => READ_ONLY.includes(tool) || NOT_WEB.includes(tool))
+      : []
+  if (local.length > 0)
+    return { ok: false, reason: `webTools must not include local tools (${local.join(", ")})` }
+
   // A web_searcher needs every configured web tool; a half-capable one is not offered at all.
   const missing =
     persona.tools === "web" ? wanted.filter((tool) => !parentTools.includes(tool)) : []
   if (missing.length > 0)
     return { ok: false, reason: `the parent session has no ${missing.join(", ")}` }
-
-  // A web persona never touches local files: local read tools are refused in webTools.
-  const local = persona.tools === "web" ? wanted.filter((tool) => READ_ONLY.includes(tool)) : []
-  if (local.length > 0)
-    return { ok: false, reason: `webTools must not include local tools (${local.join(", ")})` }
   const tools = [...new Set(wanted)].filter(
     (tool) => parentTools.includes(tool) && !FORBIDDEN_TOOLS.includes(tool),
   )

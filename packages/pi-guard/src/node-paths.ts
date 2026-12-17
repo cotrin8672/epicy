@@ -1,4 +1,4 @@
-import { realpathSync } from "node:fs"
+import { lstatSync, realpathSync } from "node:fs"
 import { homedir } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
 import { containsPath, type Paths } from "./domain/paths.ts"
@@ -18,6 +18,8 @@ function realpathOfNearestAncestor(absolute: string): string {
       const code = (error as NodeJS.ErrnoException).code
       const parent = dirname(current)
       if ((code !== "ENOENT" && code !== "ENOTDIR") || parent === current) throw error
+      // A link whose target is missing would let a write land wherever the link points: deny.
+      if (lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) throw error
       tail.push(basename(current))
       current = parent
     }

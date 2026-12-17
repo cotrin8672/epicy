@@ -55,7 +55,8 @@ export function createSubagents({ runChild = runChildProcess }: { runChild?: Run
     let shutdown = new AbortController() // children must not outlive their session
 
     pi.on("session_start", (_event, ctx) => {
-      const loaded = loadConfig(ctx, "subagents", schema, defaults)
+      const loaded = // User-level only: a project file cannot widen what a child may do or send (plan ch.02).
+        loadConfig(ctx, "subagents", schema, defaults, { userOnly: true })
       for (const message of loaded.diagnostics) ctx.ui.notify(message, "warning")
       config = loaded.config?.enabled ? loaded.config : undefined
       limit = config && pLimit(config.parallel)
@@ -101,6 +102,11 @@ export function createSubagents({ runChild = runChildProcess }: { runChild?: Run
           const persona = resolvePersona(params.agent, config, pi.getActiveTools())
           if (!persona.ok) throw new Error(`spawn_subagent ${params.agent}: ${persona.reason}`)
 
+          // A child may only use the parent's provider connection (plan ch.11: 許可された接続先).
+          if (params.model && ctx.model && !params.model.startsWith(`${ctx.model.provider}/`))
+            throw new Error(
+              `spawn_subagent: model must use the current provider (${ctx.model.provider}/...)`,
+            )
           const model =
             params.model ?? (ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : undefined)
           const args = buildChildArgs({

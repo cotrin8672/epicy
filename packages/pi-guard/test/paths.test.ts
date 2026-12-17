@@ -69,3 +69,20 @@ describe("Pi's path aliases (regression: @.env must not slip past the guard)", (
     expect(paths.resolve("~/x.txt", "/work")).toBe(join(realpathSync(homedir()), "x.txt"))
   })
 })
+
+describe("dangling links (a write through them could land anywhere)", () => {
+  it("refuses to resolve a path through a link whose target does not exist", () => {
+    const workspace = realpathSync(mkdtempSync(join(tmpdir(), "epicy-guard-")))
+    try {
+      // A junction needs no admin rights on Windows; elsewhere the type is ignored.
+      symlinkSync(
+        join(workspace, "..", "epicy-missing-target"),
+        join(workspace, "link"),
+        "junction",
+      )
+      expect(() => createNodePaths().resolve("link/x.txt", workspace)).toThrow(/ENOENT/)
+    } finally {
+      rmSync(workspace, { recursive: true, force: true })
+    }
+  })
+})

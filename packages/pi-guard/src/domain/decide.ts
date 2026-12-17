@@ -70,6 +70,8 @@ export function decide(request: DecideRequest): Decision {
     const raw = pathOf(input)
     if (raw === undefined) {
       // grep, find, ls and search default to the working directory.
+      // shortcut: a directory search is judged by its starting path only; grep/search rely on rg
+      // skipping hidden and git-ignored files (.env, .ssh, .git). Check each hit if that ever changes.
       if (action === "read") return { verdict: "allow", reason: "read inside allowed roots" }
       return { verdict: blocked, reason: "write target is unknown" }
     }
