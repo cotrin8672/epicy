@@ -1,0 +1,41 @@
+{
+  "name": "@epicy/pi-search",
+  "version": "0.1.0",
+  "description": "ripgrep search tool for Pi that spreads matches across files",
+  "keywords": [
+    "pi-package"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cotrin8672/epicy.git",
+    "directory": "packages/pi-search"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsdown"
+  },
+  "devDependencies": {
+    "@internal/config": "workspace:*",
+    "@internal/contracts": "workspace:*",
+    "@internal/testing": "workspace:*"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "typebox": "*"
+  },
+  "pi": {
+    "extensions": [
+      "./dist/index.js"
+    ]
+  }
+}

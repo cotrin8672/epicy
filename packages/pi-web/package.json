@@ -1,0 +1,45 @@
+{
+  "name": "@epicy/pi-web",
+  "version": "0.1.0",
+  "description": "HTTPS-only web_fetch for Pi: private addresses blocked, HTML to Markdown",
+  "keywords": [
+    "pi-package"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cotrin8672/epicy.git",
+    "directory": "packages/pi-web"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsdown"
+  },
+  "dependencies": {
+    "turndown": "7.2.5"
+  },
+  "devDependencies": {
+    "@internal/config": "workspace:*",
+    "@internal/contracts": "workspace:*",
+    "@internal/testing": "workspace:*",
+    "@types/turndown": "5.0.6"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "typebox": "*"
+  },
+  "pi": {
+    "extensions": [
+      "./dist/index.js"
+    ]
+  }
+}
