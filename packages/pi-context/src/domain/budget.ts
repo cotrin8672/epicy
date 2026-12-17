@@ -19,18 +19,17 @@ export type ToolResultSample = { chars: number; age: number }
 
 /**
  * Net tokens freed by trimming old tool results: everything outside the protected window (the
- * newest `keepRecentTokens` of tool output and the last `leadTurns` turns), minus one stub each.
+ * current turn and the newest `keepRecentTokens` of tool output), minus one stub each.
  */
 export function reclaimableTokens(
   samples: readonly ToolResultSample[],
   keepRecentTokens: number,
-  leadTurns: number,
 ): number {
   let kept = 0
   let saved = 0
   for (const sample of [...samples].sort((a, b) => a.age - b.age)) {
     const tokens = Math.ceil(sample.chars / CHARS_PER_TOKEN)
-    if (sample.age < leadTurns || kept < keepRecentTokens) kept += tokens
+    if (sample.age === 0 || kept < keepRecentTokens) kept += tokens
     else saved += Math.max(0, tokens - STUB_TOKENS)
   }
   return saved

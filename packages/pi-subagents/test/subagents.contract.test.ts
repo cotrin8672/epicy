@@ -118,3 +118,34 @@ it("registers nothing inside a subagent (EPICY_SUBAGENT=1)", async () => {
     delete process.env.EPICY_SUBAGENT
   }
 })
+
+it("aborting the parent stops running children and never starts the queued one", async () => {
+  let started = 0
+  let stopped = 0
+  const runChild: RunChild = (_args, { signal }) => {
+    started++
+    // Once both slots are busy, the user presses Esc.
+    if (started === 2) setImmediate(() => void h.session.abort())
+    return new Promise((resolve) =>
+      signal.addEventListener("abort", () => {
+        stopped++
+        resolve({ stdout: "", exitCode: 143 })
+      }),
+    )
+  }
+  h = await createPiHarness({
+    extensions: [createSubagents({ runChild })],
+    files: { "harness.json": config({ parallel: 2 }) },
+    responses: [
+      fauxAssistantMessage([
+        spawnCall("explorer", "a", "c1"),
+        spawnCall("explorer", "b", "c2"),
+        spawnCall("reviewer", "c", "c3"),
+      ]),
+      fauxAssistantMessage("done"),
+    ],
+  })
+  await h.session.prompt("go")
+  await h.session.waitForIdle()
+  expect({ started, stopped }).toEqual({ started: 2, stopped: 2 })
+})

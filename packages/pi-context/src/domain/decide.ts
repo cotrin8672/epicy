@@ -18,6 +18,8 @@ export type DecisionInput = {
   reclaimable: number
   /** Tokens Pi keeps verbatim when compacting; the protected window must fit under T. */
   keepRecentTokens: number
+  /** Start looking when the threshold is about this many turns of growth away. */
+  leadTurns: number
   /** How many turns of growth the savings must buy back. */
   minSavedTurns: number
   compactionEnabled: boolean
@@ -33,7 +35,7 @@ export type Decision = {
   limit: number | null
   /** H = T - U */
   headroom: number | null
-  /** min(3G, 0.2T): do nothing while the headroom is larger. */
+  /** min(leadTurns * G, 0.2T): do nothing while the headroom is larger. */
   trigger: number | null
   /** max(minSavedTurns * G, 0.05T): smaller savings are not worth a batch. */
   needed: number | null
@@ -45,7 +47,7 @@ export function decide(input: DecisionInput): Decision {
   const { windowTokens, usedTokens, growth, reclaimable } = input
   const limit = windowTokens === undefined ? null : windowTokens - input.reserveTokens
   const headroom = limit === null || usedTokens === null ? null : limit - usedTokens
-  const trigger = limit === null ? null : Math.min(3 * growth, 0.2 * limit)
+  const trigger = limit === null ? null : Math.min(input.leadTurns * growth, 0.2 * limit)
   const needed = limit === null ? null : Math.max(input.minSavedTurns * growth, 0.05 * limit)
   const result = (verdict: Verdict, reason: string): Decision => ({
     verdict,
@@ -66,7 +68,8 @@ export function decide(input: DecisionInput): Decision {
   if (limit <= input.keepRecentTokens)
     return result("delegate", "protected window does not fit; left to compaction")
   if (headroom <= 0) return result("delegate", "at the compaction threshold; left to compaction")
-  if (headroom > trigger) return result("none", "threshold is more than ~3 turns away")
+  if (headroom > trigger)
+    return result("none", `threshold is more than ~${input.leadTurns} turns away`)
   if (reclaimable < needed) return result("insufficient", "savings would not buy back enough turns")
   if (input.appliedThisEpoch >= input.maxBatchesPerEpoch)
     return result("none", "batch limit for this compaction epoch")

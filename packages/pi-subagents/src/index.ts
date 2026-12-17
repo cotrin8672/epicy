@@ -15,7 +15,8 @@ const schema = Type.Object(
     // must run without project instructions.
     inheritAgents: Type.Literal(true),
     personas: Type.Array(Type.String()),
-    webTools: Type.Optional(Type.Array(Type.String())),
+    // The web search and page fetch tools web_searcher may use, e.g. ["web_search", "web_fetch"].
+    webTools: Type.Optional(Type.Array(Type.String(), { minItems: 2 })),
   },
   { additionalProperties: false },
 )

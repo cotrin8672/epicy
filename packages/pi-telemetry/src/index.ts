@@ -3,6 +3,7 @@ import { rm } from "node:fs/promises"
 import { performance } from "node:perf_hooks"
 import { type ExtensionAPI, getAgentDir } from "@earendil-works/pi-coding-agent"
 import { loadConfig } from "@internal/config"
+import { type Events, sameScope, scopeFrom } from "@internal/contracts"
 import { type Static, Type } from "typebox"
 import { classifyOutcome } from "./domain/outcome.ts"
 import type { TelemetryRecord } from "./domain/records.ts"
@@ -34,6 +35,7 @@ export default function telemetry(pi: ExtensionAPI) {
   let queue: JsonlQueue | undefined
   let records: TelemetryRecord[] = []
   let turn = 0
+  let unsubscribe: (() => void) | undefined
   const pending = new Map<string, PendingTool>()
 
   const record = (entry: TelemetryRecord): void => {
@@ -56,6 +58,14 @@ export default function telemetry(pi: ExtensionAPI) {
     pending.clear()
     // Retention runs off the model path; failures leave the files alone.
     void pruneOldFiles(telemetryDir(agentDir), config.retentionDays, Date.now())
+    // Subagent requests reach us as events from pi-subagents (optional; nothing breaks without it).
+    const scope = scopeFrom(ctx)
+    unsubscribe = pi.events.on("harness.v1.child", (data) => {
+      const child = data as Events["harness.v1.child"]
+      if (!sameScope(child, scope)) return
+      const { role, requests, elapsedMs, outcome } = child
+      record({ v: 1, kind: "child", anonId, turn, role, requests, elapsedMs, outcome })
+    })
   })
 
   pi.on("tool_execution_start", (event) => {
@@ -118,6 +128,7 @@ export default function telemetry(pi: ExtensionAPI) {
   })
 
   pi.on("session_shutdown", async () => {
+    unsubscribe?.()
     await queue?.flush()
     queue = undefined
   })

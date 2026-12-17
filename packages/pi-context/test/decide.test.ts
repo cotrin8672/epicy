@@ -11,6 +11,7 @@ const input = (over: Partial<DecisionInput> = {}): DecisionInput => ({
   growth: 4096,
   reclaimable: 8192,
   keepRecentTokens: 20_000,
+  leadTurns: 3,
   minSavedTurns: 2,
   compactionEnabled: true,
   compacting: false,
@@ -106,8 +107,8 @@ describe("growthP75", () => {
 })
 
 describe("reclaimableTokens", () => {
-  it("protects the last leadTurns turns and the newest keepRecentTokens", async () => {
-    // tokens: 1000 (age 0), 10000, 20000, 10000. leadTurns=1 keeps age 0; then 10000 + 20000
+  it("protects the current turn and the newest keepRecentTokens", async () => {
+    // tokens: 1000 (age 0), 10000, 20000, 10000. The current turn (age 0) is kept; then 10000 + 20000
     // fill the 20000-token window; only the last 10000 is freed, minus a 32-token stub.
     const samples = [
       { chars: 4000, age: 0 },
@@ -115,9 +116,9 @@ describe("reclaimableTokens", () => {
       { chars: 80_000, age: 2 },
       { chars: 40_000, age: 3 },
     ]
-    expect(reclaimableTokens(samples, 20_000, 1)).toBe(9968)
+    expect(reclaimableTokens(samples, 20_000)).toBe(9968)
   })
   it("never counts a result whose stub costs more than it frees", async () => {
-    expect(reclaimableTokens([{ chars: 80, age: 5 }], 0, 0)).toBe(0)
+    expect(reclaimableTokens([{ chars: 80, age: 5 }], 0)).toBe(0)
   })
 })

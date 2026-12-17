@@ -17,6 +17,8 @@ export type OutcomeInput = {
  * (unknown tool, invalid arguments) is an error.
  */
 export function classifyOutcome(input: OutcomeInput): Outcome {
+  // A tool that failed because the run was aborted is "aborted", whichever hooks it reached.
+  if (input.aborted && input.isError) return "aborted"
   if (input.ran) return input.isError ? "error" : "ok"
   if (!input.called) return "error"
   return input.aborted ? "aborted" : "blocked"

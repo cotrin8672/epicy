@@ -32,4 +32,13 @@ export type ToolRecord = RecordBase & {
 /** One assistant response and the tokens it used. */
 export type UsageRecord = RecordBase & Tokens & { kind: "usage" }
 
-export type TelemetryRecord = ToolRecord | UsageRecord
+/** One finished subagent (from pi-subagents' harness.v1.child): its own model requests and time. */
+export type ChildRecord = RecordBase & {
+  kind: "child"
+  role: string
+  requests: number
+  elapsedMs: number
+  outcome: string
+}
+
+export type TelemetryRecord = ToolRecord | UsageRecord | ChildRecord

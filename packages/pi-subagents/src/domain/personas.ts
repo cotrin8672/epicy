@@ -47,7 +47,13 @@ export function resolvePersona(
   if (!config.personas.includes(name))
     return { ok: false, reason: `"${name}" is not listed in plugins.subagents.personas` }
 
-  const wanted = persona.tools === "web" ? (config.webTools ?? ["web_fetch"]) : persona.tools
+  // Plan ch.11: web research needs both a search tool and page fetch; the user names them in webTools.
+  const wanted = persona.tools === "web" ? (config.webTools ?? []) : persona.tools
+  if (wanted.length === 0)
+    return {
+      ok: false,
+      reason: "set plugins.subagents.webTools to a web search tool and web_fetch",
+    }
   // A web_searcher needs every configured web tool; a half-capable one is not offered at all.
   const missing =
     persona.tools === "web" ? wanted.filter((tool) => !parentTools.includes(tool)) : []

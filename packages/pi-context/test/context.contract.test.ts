@@ -15,6 +15,8 @@ afterEach(async () => {
 async function run(extensions: ExtensionFactory[]) {
   const h = await createPiHarness({
     extensions,
+    // Compaction on, so decide() gets past its first guard; the short session stays far from the threshold.
+    settings: { compaction: { enabled: true } },
     files: { "note.txt": "alpha\nbeta\n" },
     responses: [
       fauxAssistantMessage(fauxToolCall("read", { path: "note.txt" }, { id: "r1" })),
@@ -38,5 +40,16 @@ it("shadow mode records a decision per turn but sends the model exactly the same
   expect(comparableContexts(shadow)).toEqual(comparableContexts(plain))
   expect(records(plain)).toHaveLength(0)
   expect(records(shadow)).toHaveLength(2)
-  expect(records(shadow)[0]).toMatchObject({ data: { verdict: expect.any(String), epoch: 0 } })
+  expect(records(shadow).map((e) => e.type === "custom" && e.data)).toEqual([
+    expect.objectContaining({
+      verdict: "none",
+      reason: "threshold is more than ~3 turns away",
+      epoch: 0,
+    }),
+    expect.objectContaining({
+      verdict: "none",
+      reason: "threshold is more than ~3 turns away",
+      epoch: 0,
+    }),
+  ])
 })

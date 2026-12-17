@@ -1,7 +1,8 @@
 import { readdir, readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/compat"
-import type { ExtensionFactory } from "@earendil-works/pi-coding-agent"
+import type { ExtensionAPI, ExtensionFactory } from "@earendil-works/pi-coding-agent"
+import { type Events, scopeFrom } from "@internal/contracts"
 import { comparableContexts, createPiHarness, type PiHarness } from "@internal/testing"
 import { afterEach, expect, it, vi } from "vitest"
 import type { TelemetryRecord } from "../src/domain/records.ts"
@@ -79,4 +80,39 @@ it("/hstats needs no model request and /hstats clear deletes this session's file
 
   await h.session.prompt("/hstats clear")
   expect(await readdir(telemetryDir(h.dir))).toEqual([])
+})
+
+it("records subagent runs reported on harness.v1.child", async () => {
+  const fakeSubagents = (pi: ExtensionAPI) =>
+    // pi-subagents emits while its tool runs, i.e. before the turn_end flush.
+    pi.on("turn_start", (_event, ctx) => {
+      const child: Events["harness.v1.child"] = {
+        ...scopeFrom(ctx),
+        role: "explorer",
+        requests: 3,
+        elapsedMs: 10,
+        outcome: "completed",
+      }
+      pi.events.emit("harness.v1.child", child)
+    })
+  const h = await createPiHarness({
+    extensions: [telemetry, fakeSubagents],
+    responses: [fauxAssistantMessage("done")],
+  })
+  harnesses.push(h)
+  await h.session.prompt("go")
+  const dir = telemetryDir(h.dir)
+  const lines = await vi.waitFor(async () => {
+    const [name] = await readdir(dir)
+    if (!name) throw new Error("no file yet")
+    const found = (await readFile(join(dir, name), "utf8"))
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => JSON.parse(l) as TelemetryRecord)
+    if (!found.some((r) => r.kind === "child")) throw new Error("no child record yet")
+    return found
+  })
+  expect(lines.filter((r) => r.kind === "child")).toEqual([
+    expect.objectContaining({ role: "explorer", requests: 3, outcome: "completed" }),
+  ])
 })

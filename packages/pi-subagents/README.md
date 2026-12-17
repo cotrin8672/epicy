@@ -33,7 +33,7 @@ pi install npm:@epicy/pi-subagents
       "parallel": 2,
       "inheritAgents": true,
       "personas": ["explorer", "reviewer"],
-      "webTools": ["web_fetch"]
+      "webTools": ["web_search", "web_fetch"]
     }
   }
 }

@@ -16,14 +16,17 @@ const ALL = [
   "spawn_subagent",
   "web_fetch",
 ]
-const enabled = { personas: ["explorer", "reviewer", "web_searcher"], webTools: ["web_fetch"] }
+const enabled = {
+  personas: ["explorer", "reviewer", "web_searcher"],
+  webTools: ["web_search", "web_fetch"],
+}
 
 describe("resolvePersona (plan ch.11)", () => {
   it.each([
     ["explorer", ["read", "grep", "bash"], ["read", "grep"]],
     ["explorer", ["read", "search"], ["read", "search"]],
     ["reviewer", ["read", "ls", "bash", "write"], ["read", "ls"]],
-    ["web_searcher", ["read", "web_fetch"], ["web_fetch"]],
+    ["web_searcher", ["read", "web_search", "web_fetch"], ["web_search", "web_fetch"]],
   ])("%s with parent tools %o gets %o", (agent, parent, expected) => {
     expect(resolvePersona(agent, enabled, parent)).toMatchObject({ ok: true, tools: expected })
   })
@@ -31,7 +34,8 @@ describe("resolvePersona (plan ch.11)", () => {
   it.each([
     ["planner", enabled, ALL, "unknown persona"],
     ["explorer", { personas: ["reviewer"] }, ALL, "not listed in plugins.subagents.personas"],
-    ["web_searcher", { personas: ["web_searcher"] }, ["read"], "no web_fetch"],
+    ["web_searcher", { personas: ["web_searcher"] }, ALL, "set plugins.subagents.webTools"],
+    ["web_searcher", enabled, ["read", "web_fetch"], "no web_search"],
     [
       "web_searcher",
       { personas: ["web_searcher"], webTools: ["bash"] },

@@ -83,9 +83,9 @@ export default function context(pi: ExtensionAPI) {
       reclaimable: reclaimableTokens(
         toolResultSamples(ctx.sessionManager.getBranch()),
         keepRecentTokens,
-        config.leadTurns,
       ),
       keepRecentTokens,
+      leadTurns: config.leadTurns,
       minSavedTurns: config.minSavedTurns,
       compactionEnabled: compaction?.enabled !== false,
       compacting,

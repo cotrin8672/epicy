@@ -9,7 +9,7 @@ tool or MCP server you already use — this package does not duplicate it.
 pi install npm:@epicy/pi-web
 ```
 
-- HTTPS only; URLs with credentials are refused.
+- HTTPS only; URLs with credentials are refused. At most 100 KB per page, 10 s per fetch.
 - Every resolved address must be public: loopback, private, link-local (incl. cloud metadata),
   unique-local and IPv4-mapped forms of them are refused — on every redirect hop (max 5).
 - HTML is converted to Markdown ([turndown](https://github.com/mixmark-io/turndown)); text and JSON
@@ -18,7 +18,7 @@ pi install npm:@epicy/pi-web
 - Off by default, and only `~/.pi/agent/harness.json` can turn it on. Never replaces an existing `web_fetch` tool.
 
 ```json
-{ "plugins": { "web": { "enabled": true, "timeoutMs": 10000, "maxBytes": 100000 } } }
+{ "plugins": { "web": { "enabled": true } } }
 ```
 
 `backend` and `maxResults` are reserved for a later search adapter and have no effect yet.
