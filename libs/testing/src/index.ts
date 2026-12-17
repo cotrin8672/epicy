@@ -108,7 +108,8 @@ export async function createPiHarness({
       session.dispose()
       if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR
       else process.env.PI_CODING_AGENT_DIR = previousAgentDir
-      await rm(dir, { recursive: true, force: true })
+      // Windows releases a killed process's handles on its cwd a moment later: retry on EBUSY.
+      await rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
     },
   }
 }
