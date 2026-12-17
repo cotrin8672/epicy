@@ -55,7 +55,13 @@ export async function createPiHarness({
     }),
   )
 
-  const settingsManager = SettingsManager.inMemory({ compaction: { enabled: false }, ...settings })
+  // EPICY_TEST_SHELL_PATH: a working bash for machines where the default one is broken (Windows).
+  const shellPath = process.env.EPICY_TEST_SHELL_PATH
+  const settingsManager = SettingsManager.inMemory({
+    compaction: { enabled: false },
+    ...(shellPath ? { shellPath } : {}),
+    ...settings,
+  })
   const resourceLoader = new DefaultResourceLoader({
     cwd: dir,
     agentDir: dir,

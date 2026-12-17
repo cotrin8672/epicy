@@ -1,0 +1,41 @@
+{
+  "name": "@epicy/pi-shell",
+  "version": "0.1.0",
+  "description": "One bash tool for Pi that keeps long builds running as background jobs with bounded logs",
+  "keywords": [
+    "pi-package"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cotrin8672/epicy.git",
+    "directory": "packages/pi-shell"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsdown"
+  },
+  "devDependencies": {
+    "@internal/config": "workspace:*",
+    "@internal/contracts": "workspace:*",
+    "@internal/testing": "workspace:*"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "typebox": "*"
+  },
+  "pi": {
+    "extensions": [
+      "./dist/index.js"
+    ]
+  }
+}

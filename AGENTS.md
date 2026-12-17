@@ -43,6 +43,7 @@ The design plan lives in `docs/plan/` (Japanese). Read the chapter for the packa
 
 - A regression test must fail before the fix and pass after it.
 - `.only` is rejected and zero tests fail the run.
+- Windows: if the default Git Bash is broken, point `EPICY_TEST_SHELL_PATH` at a working `bash.exe`.
 
 ## Commands
 
