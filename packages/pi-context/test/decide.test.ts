@@ -1,0 +1,123 @@
+import * as fc from "fast-check"
+import { describe, expect, it } from "vitest"
+import { growthP75, reclaimableTokens } from "../src/domain/budget.ts"
+import { type DecisionInput, decide } from "../src/domain/decide.ts"
+
+// The worked example of plan ch.09: W=131072, R=16384 (T=114688), G=4096.
+const input = (over: Partial<DecisionInput> = {}): DecisionInput => ({
+  windowTokens: 131_072,
+  reserveTokens: 16_384,
+  usedTokens: 102_400,
+  growth: 4096,
+  reclaimable: 8192,
+  keepRecentTokens: 20_000,
+  minSavedTurns: 2,
+  compactionEnabled: true,
+  compacting: false,
+  appliedThisEpoch: 0,
+  maxBatchesPerEpoch: 1,
+  ...over,
+})
+
+describe("decide: the plan's table", () => {
+  it.each([
+    ["U=102399", { usedTokens: 102_399 }, "none"],
+    ["U=102400, S=8191", { reclaimable: 8191 }, "insufficient"],
+    ["U=102400, S=8192", {}, "candidate"],
+    ["U=114688", { usedTokens: 114_688 }, "delegate"],
+    ["already applied in this epoch", { appliedThisEpoch: 1 }, "none"],
+  ] as const)("%s => %s", (_name, over, verdict) => {
+    expect(decide(input(over)).verdict).toBe(verdict)
+  })
+
+  it("computes T, H, trigger and needed as in the plan", () => {
+    expect(decide(input())).toMatchObject({
+      limit: 114_688,
+      headroom: 12_288,
+      trigger: 12_288,
+      needed: 8192,
+    })
+  })
+
+  it("waits longer when growth is slower (G=1024 starts at U=111616)", () => {
+    expect(decide(input({ growth: 1024, usedTokens: 111_615, reclaimable: 1e6 })).verdict).toBe(
+      "none",
+    )
+    expect(decide(input({ growth: 1024, usedTokens: 111_616, reclaimable: 1e6 })).verdict).toBe(
+      "candidate",
+    )
+  })
+})
+
+describe("decide: guards", () => {
+  it.each([
+    [{ usedTokens: null }, "none"],
+    [{ windowTokens: undefined }, "none"],
+    [{ compactionEnabled: false }, "none"],
+    [{ compacting: true }, "none"],
+    [{ windowTokens: 32_000 }, "delegate"],
+  ] as const)("%o => %s", (over, verdict) => {
+    expect(decide(input(over)).verdict).toBe(verdict)
+  })
+})
+
+const arbInput = fc.record({
+  windowTokens: fc.integer({ min: 0, max: 200_000 }),
+  reserveTokens: fc.integer({ min: 0, max: 40_000 }),
+  usedTokens: fc.option(fc.integer({ min: 0, max: 220_000 }), { nil: null }),
+  growth: fc.integer({ min: 1024, max: 20_000 }),
+  reclaimable: fc.integer({ min: 0, max: 120_000 }),
+  keepRecentTokens: fc.integer({ min: 0, max: 40_000 }),
+})
+
+describe("decide properties", () => {
+  it("more reclaimable tokens never turn a candidate into anything else", () => {
+    fc.assert(
+      fc.property(arbInput, fc.nat(50_000), (over, extra) => {
+        const before = decide(input(over))
+        const after = decide(input({ ...over, reclaimable: over.reclaimable + extra }))
+        return before.verdict !== "candidate" || after.verdict === "candidate"
+      }),
+    )
+  })
+  it("a candidate always meets both thresholds", () => {
+    fc.assert(
+      fc.property(arbInput, (over) => {
+        const d = decide(input(over))
+        return (
+          d.verdict !== "candidate" ||
+          (d.headroom! > 0 && d.headroom! <= d.trigger! && d.reclaimable >= d.needed!)
+        )
+      }),
+    )
+  })
+})
+
+describe("growthP75", () => {
+  it.each([
+    [[], 4096],
+    [[5000, 6000, 7000, 0, -2000], 4096],
+    [[8000, 2000, 6000, 4000], 6000],
+    [[1000, 2000, 3000, 4000, 5000], 4000],
+    [[100, 200, 300, 400], 1024],
+  ])("%o => %i", (samples, expected) => {
+    expect(growthP75(samples)).toBe(expected)
+  })
+})
+
+describe("reclaimableTokens", () => {
+  it("protects the last leadTurns turns and the newest keepRecentTokens", () => {
+    // tokens: 1000 (age 0), 10000, 20000, 10000. leadTurns=1 keeps age 0; then 10000 + 20000
+    // fill the 20000-token window; only the last 10000 is freed, minus a 32-token stub.
+    const samples = [
+      { chars: 4000, age: 0 },
+      { chars: 40_000, age: 1 },
+      { chars: 80_000, age: 2 },
+      { chars: 40_000, age: 3 },
+    ]
+    expect(reclaimableTokens(samples, 20_000, 1)).toBe(9968)
+  })
+  it("never counts a result whose stub costs more than it frees", () => {
+    expect(reclaimableTokens([{ chars: 80, age: 5 }], 0, 0)).toBe(0)
+  })
+})

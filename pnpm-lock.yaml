@@ -285,6 +285,44 @@ importers:
 
   libs/testing: {}
 
+  packages/pi-adaptive-edit:
+    dependencies:
+      '@earendil-works/pi-coding-agent':
+        specifier: '*'
+        version: 1.10.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(ws@8.23.3)
+      typebox:
+        specifier: '*'
+        version: 1.4.10
+    devDependencies:
+      '@internal/config':
+        specifier: workspace:*
+        version: link:../../libs/config
+      '@internal/contracts':
+        specifier: workspace:*
+        version: link:../../libs/contracts
+      '@internal/testing':
+        specifier: workspace:*
+        version: link:../../libs/testing
+
+  packages/pi-context:
+    dependencies:
+      '@earendil-works/pi-coding-agent':
+        specifier: '*'
+        version: 1.10.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(ws@8.23.3)
+      typebox:
+        specifier: '*'
+        version: 1.4.10
+    devDependencies:
+      '@internal/config':
+        specifier: workspace:*
+        version: link:../../libs/config
+      '@internal/contracts':
+        specifier: workspace:*
+        version: link:../../libs/contracts
+      '@internal/testing':
+        specifier: workspace:*
+        version: link:../../libs/testing
+
   packages/pi-guard:
     dependencies:
       '@earendil-works/pi-coding-agent':

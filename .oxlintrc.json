@@ -5,7 +5,8 @@
   "rules": {
     "vitest/no-focused-tests": "error",
     "vitest/no-disabled-tests": "error",
-    "vitest/no-standalone-expect": ["error", { "additionalTestBlockFunctions": ["afterEach"] }]
+    "vitest/no-standalone-expect": ["error", { "additionalTestBlockFunctions": ["afterEach"] }],
+    "vitest/expect-expect": ["error", { "assertFunctionNames": ["expect", "fc.assert"] }]
   },
   "ignorePatterns": ["**/dist/**", "**/coverage/**", "artifacts/**", ".tmp/**"]
 }

@@ -1,0 +1,189 @@
+import { mkdir, readFile, realpath, writeFile } from "node:fs/promises"
+import { dirname, resolve } from "node:path"
+import {
+  type ExtensionAPI,
+  type ExtensionContext,
+  isReadToolResult,
+  withFileMutationQueue,
+} from "@earendil-works/pi-coding-agent"
+import { loadConfig } from "@internal/config"
+import { type Events, scopeFrom } from "@internal/contracts"
+import { type Static, Type } from "typebox"
+import { decodeText } from "./domain/encoding.ts"
+import { applyReplace, type ReplaceError, versionOf } from "./domain/replace.ts"
+
+const schema = Type.Object(
+  {
+    enabled: Type.Boolean(),
+    format: Type.Union([Type.Literal("native"), Type.Literal("replace")]),
+    fuzzy: Type.Literal(false), // shortcut: fuzzy matching is not implemented; add it with the patch format.
+  },
+  { additionalProperties: false },
+)
+type Config = Static<typeof schema>
+const defaults: Config = { enabled: true, format: "native", fuzzy: false }
+
+/** What the last top-level read of a real path saw. `full` = the whole file reached the model. */
+type ReadRecord = { hash: string; full: boolean }
+type EditResult = Events["harness.v1.edit"]["result"]
+
+export default function adaptiveEdit(pi: ExtensionAPI) {
+  const reads = new Map<string, ReadRecord>()
+  let format: Config["format"] = "native"
+  let registered = false
+
+  const emit = (ctx: ExtensionContext, result: EditResult) =>
+    pi.events.emit("harness.v1.edit", {
+      ...scopeFrom(ctx),
+      format,
+      result,
+    } satisfies Events["harness.v1.edit"])
+  const fail = (ctx: ExtensionContext, result: EditResult, message: string): never => {
+    emit(ctx, result)
+    throw new Error(message)
+  }
+
+  pi.on("session_start", (_event, ctx) => {
+    const { config, diagnostics } = loadConfig(ctx, "adaptive-edit", schema, defaults)
+    for (const message of diagnostics) ctx.ui.notify(message, "warning")
+    format = config?.enabled ? config.format : "native"
+    reads.clear()
+    // shortcut: tools are registered once per runtime, so switching format needs /reload.
+    if (format === "replace" && !registered) {
+      registered = true
+      registerReplaceTools()
+    }
+  })
+
+  // Only top-level reads count: a read inside another tool (Code Mode) never grants a write.
+  pi.on("tool_result", async (event, ctx) => {
+    if (format === "native" || !isReadToolResult(event) || event.parentToolCallId || event.isError)
+      return
+    const real = await realpathOr(resolve(ctx.cwd, stripAt(String(event.input.path))))
+    const bytes = await readFile(real).catch(() => undefined)
+    if (!bytes) return
+    const full =
+      event.input.offset === undefined &&
+      event.input.limit === undefined &&
+      !event.details?.truncation?.truncated
+    reads.set(real, { hash: versionOf(bytes), full })
+  })
+
+  pi.registerCommand("edit-mode", {
+    description: "Show the edit format in effect",
+    handler: async (_args, ctx) => {
+      ctx.ui.notify(
+        `edit format: ${format}. Change plugins.adaptive-edit.format and /reload to switch.`,
+        "info",
+      )
+    },
+  })
+
+  function registerReplaceTools() {
+    pi.registerTool({
+      name: "edit",
+      label: "edit",
+      description:
+        "Edit one file by replacing an exact string. old_string must occur exactly once unless replace_all " +
+        "is true. The file must have been read and unchanged since; otherwise read it again and retry.",
+      promptSnippet: "Replace exact text in a file you have read",
+      parameters: Type.Object({
+        path: Type.String({ description: "File to edit" }),
+        old_string: Type.String({ description: "Exact text to replace" }),
+        new_string: Type.String({ description: "Replacement text" }),
+        replace_all: Type.Optional(Type.Boolean({ description: "Replace every occurrence" })),
+      }),
+      async execute(_id, params, _signal, _onUpdate, ctx) {
+        const target = resolve(ctx.cwd, stripAt(params.path))
+        return withFileMutationQueue(target, async () => {
+          const real = await realpathOr(target)
+          const current = await readFile(real).catch(() => undefined)
+          if (!current) return fail(ctx, "error", `cannot edit ${params.path}: file does not exist`)
+          const seen = reads.get(real)
+          if (seen?.hash !== versionOf(current))
+            return fail(ctx, "stale", `stale: read ${params.path} again before editing it`)
+          const result = applyReplace(
+            current,
+            params.old_string,
+            params.new_string,
+            params.replace_all === true,
+          )
+          if (!result.ok)
+            return fail(
+              ctx,
+              result.error.kind === "ambiguous" ? "ambiguous" : "error",
+              describe(result.error, params.path),
+            )
+          await writeFile(real, result.bytes)
+          reads.set(real, { hash: versionOf(result.bytes), full: seen.full })
+          emit(ctx, "ok")
+          return {
+            content: [
+              { type: "text", text: `Replaced ${result.matches} occurrence(s) in ${params.path}.` },
+            ],
+            details: undefined,
+          }
+        })
+      },
+    })
+
+    pi.registerTool({
+      name: "write",
+      label: "write",
+      description:
+        "Write a file. New files are created freely. Overwriting an existing file requires that you read " +
+        "the whole file and that it has not changed since.",
+      promptSnippet: "Create a file, or overwrite a file you have read in full",
+      parameters: Type.Object({
+        path: Type.String({ description: "File to write" }),
+        content: Type.String({ description: "Complete file content" }),
+      }),
+      async execute(_id, params, _signal, _onUpdate, ctx) {
+        const target = resolve(ctx.cwd, stripAt(params.path))
+        return withFileMutationQueue(target, async () => {
+          const real = await realpathOr(target)
+          const existing = await readFile(real).catch(() => undefined)
+          if (existing) {
+            const seen = reads.get(real)
+            if (!seen?.full)
+              return fail(ctx, "stale", `stale: read all of ${params.path} before overwriting it`)
+            if (seen.hash !== versionOf(existing))
+              return fail(ctx, "stale", `stale: ${params.path} changed since it was read`)
+            const decoded = decodeText(existing)
+            if (!decoded.ok)
+              return fail(
+                ctx,
+                "error",
+                `refusing to overwrite ${params.path}: ${decoded.reason} file`,
+              )
+          } else {
+            await mkdir(dirname(real), { recursive: true })
+          }
+          const bytes = new TextEncoder().encode(params.content)
+          await writeFile(real, bytes)
+          reads.set(real, { hash: versionOf(bytes), full: true })
+          emit(ctx, "ok")
+          return { content: [{ type: "text", text: `Wrote ${params.path}.` }], details: undefined }
+        })
+      },
+    })
+  }
+}
+
+// Some models prefix paths with "@"; Pi's built-in tools strip it too.
+const stripAt = (path: string) => (path.startsWith("@") ? path.slice(1) : path)
+
+const realpathOr = (path: string) => realpath(path).catch(() => path)
+
+function describe(error: ReplaceError, path: string): string {
+  switch (error.kind) {
+    case "ambiguous":
+      return `old_string occurs ${error.matches} times in ${path}: add surrounding text or set replace_all`
+    case "not-found":
+      return `old_string was not found in ${path}`
+    case "empty-old":
+      return "old_string must not be empty"
+    case "unsupported-encoding":
+      return `cannot edit ${path}: ${error.reason} file`
+  }
+}
