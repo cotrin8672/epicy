@@ -28,11 +28,11 @@ export default function web(pi: ExtensionAPI) {
     if (!config?.enabled) return
     // Never shadow an existing web_fetch (plan ch.10: existing equivalents are used as they are).
     if (pi.getAllTools().some((tool) => tool.name === "web_fetch")) return
-    register(pi, config)
+    register(pi)
   })
 }
 
-function register(pi: ExtensionAPI, config: Config) {
+function register(pi: ExtensionAPI) {
   pi.registerTool({
     name: "web_fetch",
     label: "web_fetch",
