@@ -1,0 +1,16 @@
+{
+  "private": true,
+  "scripts": {
+    "fmt": "oxfmt --write .",
+    "fmt:check": "oxfmt --check .",
+    "lint": "oxlint --type-aware",
+    "lint:fix": "oxlint --type-aware --fix",
+    "typecheck": "tsrs --noEmit -p tsconfig.json",
+    "typecheck:reference": "tsc --noEmit -p tsconfig.json",
+    "check:fast": "oxlint --type-aware --type-check",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "build": "pnpm -r --if-present run build",
+    "check": "pnpm fmt:check && pnpm lint && pnpm typecheck && pnpm test"
+  }
+}

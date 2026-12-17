@@ -1,0 +1,7 @@
+packages:
+  - "packages/*"
+  - "libs/*"
+  - "tooling/*"
+versioning:
+  changelog:
+    storage: repository

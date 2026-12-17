@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "tabWidth": 2,
+  "printWidth": 100,
+  "singleQuote": false,
+  "semi": false,
+  "endOfLine": "lf",
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/coverage/**",
+    "artifacts/**",
+    ".tmp/**",
+    "pnpm-lock.yaml",
+    "docs/plan/**"
+  ]
+}

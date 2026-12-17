@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "plugins": {
+    "telemetry": {
+      "enabled": true,
+      "retentionDays": 14
+    },
+    "meter": {
+      "enabled": true,
+      "delivery": "model",
+      "showJobs": true
+    },
+    "guard": {
+      "enabled": true,
+      "mode": "trusted",
+      "nonInteractive": "denyOnAsk"
+    },
+    "shell": {
+      "enabled": true,
+      "waitSeconds": 120,
+      "earlyServerReturn": false,
+      "maxLogMiB": 32
+    },
+    "search": {
+      "enabled": true,
+      "expose": "off",
+      "limit": 50,
+      "perFile": 5
+    },
+    "adaptive-edit": {
+      "enabled": true,
+      "format": "native",
+      "fuzzy": false
+    },
+    "context": {
+      "enabled": true,
+      "mode": "shadow",
+      "lookback": 8,
+      "leadTurns": 3,
+      "minSavedTurns": 2,
+      "maxBatchesPerEpoch": 1
+    },
+    "web": {
+      "enabled": false,
+      "backend": "existing",
+      "maxResults": 5
+    },
+    "subagents": {
+      "enabled": true,
+      "parallel": 2,
+      "inheritAgents": true,
+      "personas": [
+        "explorer",
+        "reviewer"
+      ]
+    }
+  },
+  "profiles": {
+    "example-provider/example-model": {
+      "adaptive-edit": {
+        "format": "replace"
+      },
+      "search": {
+        "expose": "direct"
+      }
+    }
+  }
+}

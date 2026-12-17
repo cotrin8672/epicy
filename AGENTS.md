@@ -1,0 +1,57 @@
+# epicy — agent and contributor rules
+
+Pi coding-agent extensions. One pnpm workspace, nine packages published separately as `@epicy/pi-*`.
+The design plan lives in `docs/plan/` (Japanese). Read the chapter for the package you touch.
+
+## Principles
+
+1. **KISS.** Implement the core behavior of the plan chapter, nothing more. No options, abstractions or
+   "for later" code nobody asked for. A known limit gets a `// shortcut: <limit>, <when to upgrade>` comment.
+2. **Readable by humans.** Prefer clear code over clever code. Well-known libraries are welcome when they
+   make code easier to read (e.g. `p-limit`, `turndown`). Never add a dependency for a few obvious lines.
+3. **Correctness is proven by deterministic tests.** No sleeps, no real network, no real model.
+
+## Layout
+
+| Path                         | Role                                                                                |
+| ---------------------------- | ----------------------------------------------------------------------------------- |
+| `packages/pi-*/src/index.ts` | Pi wiring only: register tools/commands/hooks, read config                          |
+| `packages/pi-*/src/domain/`  | Pure logic, no Pi import, no I/O. Most tests target this                            |
+| `packages/pi-*/test/`        | `*.test.ts` (unit/property) and `*.contract.test.ts` (real Pi runtime)              |
+| `libs/config`                | `harness.json` loading, merge, validation (private, bundled into each package)      |
+| `libs/contracts`             | Cross-plugin `pi.events` types (private, bundled)                                   |
+| `libs/testing`               | Real Pi session with a scripted faux model for contract tests (private, tests only) |
+| `tooling/check-pack`         | Verifies packed tarballs                                                            |
+
+## Hard rules
+
+- No runtime import between published packages. Cooperation only through `pi.events` types in `libs/contracts`.
+- Host packages (`@earendil-works/pi-*`, `typebox`) are `peerDependencies: "*"` and never bundled.
+  Internal `libs/*` are `devDependencies: "workspace:*"` and always bundled by tsdown.
+- No process-global singletons in libs (each package gets its own copy at runtime).
+- Do not start timers/processes in the extension factory; do it in `session_start` or later and clean up in `session_shutdown`.
+- Never log prompt text, file contents, commands, paths, URLs or secrets in telemetry.
+
+## Testing
+
+| Kind                   | Tool                                   | Use for                                                                                                   |
+| ---------------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Unit                   | vitest                                 | Every domain function, with expected values written by hand (never computed by the code under test)       |
+| Property / model-based | fast-check (seed fixed globally)       | Parsers, state machines, merge rules, anything with invariants. Shrunk failures become fixed `it()` cases |
+| Contract               | `libs/testing` (real Pi + faux model)  | The extension's observable behavior inside Pi: tool results, blocked calls, appended entries              |
+| Time                   | `vi.useFakeTimers()` / injected clocks | Never `setTimeout` waits in tests; use `vi.waitFor` on an observable condition                            |
+
+- A regression test must fail before the fix and pass after it.
+- `.only` is rejected and zero tests fail the run.
+
+## Commands
+
+```sh
+pnpm install
+pnpm check            # fmt:check + lint + typecheck + test (run before every commit)
+pnpm exec vitest run --project pi-meter
+pnpm build && pnpm check:pack
+pnpm change           # record a change intent for released packages
+```
+
+Never run `npm publish` by hand. Releases go through the Release PR (plan chapter 15).
