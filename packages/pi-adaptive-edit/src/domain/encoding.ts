@@ -27,6 +27,20 @@ export function decodeText(bytes: Uint8Array): DecodeResult {
   return { ok: true, bom, text, eol: detectEol(text) }
 }
 
+/**
+ * Bytes for a full overwrite that keep the existing file's conventions: its UTF-8 BOM, and CRLF when
+ * the file used CRLF throughout. A mixed-EOL file is written as given (there is no single style).
+ */
+export function encodeLike(
+  content: string,
+  existing: { bom: boolean; eol: Eol } | undefined,
+): Uint8Array {
+  if (!existing) return encodeText(content, false)
+  const text =
+    existing.eol === "crlf" ? content.replaceAll("\r\n", "\n").replaceAll("\n", "\r\n") : content
+  return encodeText(text, existing.bom)
+}
+
 export function encodeText(text: string, bom: boolean): Uint8Array {
   const body = new TextEncoder().encode(text)
   return bom ? new Uint8Array([...UTF8_BOM, ...body]) : body

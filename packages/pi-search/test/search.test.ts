@@ -22,10 +22,10 @@ const otherLines = [
 ]
 
 describe("parseRgLine", () => {
-  it("reads a match event", () => {
+  it("reads a match event", async () => {
     expect(parseRgLine(matchLine)).toEqual({ file: "src/a.ts", line: 12, text: "const needle = 1" })
   })
-  it("decodes base64 (non-UTF-8) lines", () => {
+  it("decodes base64 (non-UTF-8) lines", async () => {
     expect(parseRgLine(bytesLine)).toEqual({ file: "src/b.ts", line: 3, text: "hello" })
   })
   it.each(otherLines)("ignores %j", (line) => {
@@ -34,7 +34,7 @@ describe("parseRgLine", () => {
 })
 
 describe("rgArgs", () => {
-  it("protects the pattern with -e and the path with --", () => {
+  it("protects the pattern with -e and the path with --", async () => {
     expect(rgArgs({ pattern: "-foo", path: "a b", perFile: 5 })).toEqual([
       "--json",
       "--max-count",
@@ -45,7 +45,7 @@ describe("rgArgs", () => {
       "a b",
     ])
   })
-  it("adds a glob", () => {
+  it("adds a glob", async () => {
     expect(rgArgs({ pattern: "日本語", path: ".", glob: "*.md", perFile: 2 })).toEqual([
       "--json",
       "--max-count",
@@ -65,13 +65,13 @@ const ids = (list: RgMatch[]) => list.map((x) => `${x.file}:${x.line}`)
 
 describe("roundRobin", () => {
   const matches = [m("a", 1), m("a", 2), m("a", 3), m("b", 10), m("c", 20), m("c", 21)]
-  it("shows every file once before a second match of any file", () => {
+  it("shows every file once before a second match of any file", async () => {
     expect(ids(roundRobin(matches, 10, 2))).toEqual(["a:1", "b:10", "c:20", "a:2", "c:21"])
   })
-  it("stops at the limit", () => {
+  it("stops at the limit", async () => {
     expect(ids(roundRobin(matches, 4, 2))).toEqual(["a:1", "b:10", "c:20", "a:2"])
   })
-  it("drops matches past perFile", () => {
+  it("drops matches past perFile", async () => {
     expect(ids(roundRobin(matches, 10, 1))).toEqual(["a:1", "b:10", "c:20"])
   })
 })
@@ -83,8 +83,8 @@ const arbLimit = fc.integer({ min: 0, max: 12 })
 const arbPerFile = fc.integer({ min: 0, max: 6 })
 
 describe("roundRobin properties", () => {
-  it("respects limit and perFile", () => {
-    fc.assert(
+  it("respects limit and perFile", async () => {
+    await fc.assert(
       fc.property(arbMatches, arbLimit, arbPerFile, (matches, limit, perFile) => {
         const picked = roundRobin(matches, limit, perFile)
         expect(picked.length).toBeLessThanOrEqual(limit)
@@ -93,16 +93,16 @@ describe("roundRobin properties", () => {
       }),
     )
   })
-  it("shows every file when there are no more files than the limit", () => {
-    fc.assert(
+  it("shows every file when there are no more files than the limit", async () => {
+    await fc.assert(
       fc.property(arbMatches, fc.integer({ min: 1, max: 6 }), (matches, perFile) => {
         const files = new Set(matches.map((x) => x.file))
         expect(new Set(roundRobin(matches, files.size, perFile).map((x) => x.file))).toEqual(files)
       }),
     )
   })
-  it("keeps the order inside a file", () => {
-    fc.assert(
+  it("keeps the order inside a file", async () => {
+    await fc.assert(
       fc.property(arbMatches, arbLimit, arbPerFile, (matches, limit, perFile) => {
         for (const group of Map.groupBy(
           roundRobin(matches, limit, perFile),
@@ -118,7 +118,7 @@ describe("roundRobin properties", () => {
 })
 
 describe("summarize + formatResults", () => {
-  it("reports a complete run exactly", () => {
+  it("reports a complete run exactly", async () => {
     const details = summarize([m("a.txt", 1), m("b.txt", 4), m("a.txt", 9)], {
       limit: 50,
       perFile: 5,
@@ -131,12 +131,12 @@ describe("summarize + formatResults", () => {
       ),
     )
   })
-  it("never claims an exact count after stopping early", () => {
+  it("never claims an exact count after stopping early", async () => {
     const details = summarize([m("a.txt", 1)], { limit: 50, perFile: 5, stoppedEarly: true })
     expect(details).toMatchObject({ truncated: true, countExact: false })
     expect(formatResults(details).split("\n")[0]).toBe("1 match in 1 file (more may exist)")
   })
-  it("says how many files were left out by the limit", () => {
+  it("says how many files were left out by the limit", async () => {
     const details = summarize([m("a.txt", 1), m("b.txt", 2)], {
       limit: 1,
       perFile: 5,
@@ -144,12 +144,12 @@ describe("summarize + formatResults", () => {
     })
     expect(formatResults(details).split("\n")[0]).toBe("1 match in 1 of 2 files (truncated)")
   })
-  it("reports no matches", () => {
+  it("reports no matches", async () => {
     expect(formatResults(summarize([], { limit: 5, perFile: 5, stoppedEarly: false }))).toBe(
       "No matches.",
     )
   })
-  it("shortens a long line with an ellipsis", () => {
+  it("shortens a long line with an ellipsis", async () => {
     const text = formatResults(
       summarize([{ file: "a", line: 1, text: "x".repeat(250) }], {
         limit: 5,
@@ -162,7 +162,7 @@ describe("summarize + formatResults", () => {
 })
 
 describe("countExact with rg --max-count", () => {
-  it("is not exact once a file reached perFile, because rg skipped the rest of that file", () => {
+  it("is not exact once a file reached perFile, because rg skipped the rest of that file", async () => {
     const details = summarize([m("a", 1), m("a", 2), m("b", 3)], {
       limit: 50,
       perFile: 2,

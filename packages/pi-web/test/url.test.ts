@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import { isBlockedAddress, parseAllowedUrl } from "../src/domain/url.ts"
 
 describe("parseAllowedUrl", () => {
-  it("accepts https", () => {
+  it("accepts https", async () => {
     expect(parseAllowedUrl("https://example.com/a?b=1").href).toBe("https://example.com/a?b=1")
   })
   it.each([
@@ -57,8 +57,8 @@ const octet = fc.integer({ min: 0, max: 255 })
 const hex = (min: number, max: number) => fc.integer({ min, max }).map((n) => n.toString(16))
 
 describe("isBlockedAddress properties", () => {
-  it("blocks every address in the private IPv4 ranges, also IPv4-mapped", () => {
-    fc.assert(
+  it("blocks every address in the private IPv4 ranges, also IPv4-mapped", async () => {
+    await fc.assert(
       fc.property(octet, octet, octet, fc.integer({ min: 16, max: 31 }), (a, b, c, x) => {
         for (const ip of [
           `127.${a}.${b}.${c}`,
@@ -73,8 +73,8 @@ describe("isBlockedAddress properties", () => {
       }),
     )
   })
-  it("blocks every unique-local and link-local IPv6 address", () => {
-    fc.assert(
+  it("blocks every unique-local and link-local IPv6 address", async () => {
+    await fc.assert(
       fc.property(
         hex(0xfc00, 0xfdff),
         hex(0xfe80, 0xfebf),

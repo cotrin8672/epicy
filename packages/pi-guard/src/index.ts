@@ -62,7 +62,8 @@ export default function guard(pi: ExtensionAPI) {
       return { block: true, reason: `pi-guard: ${decision.reason} (no UI to confirm)` }
     // The dialog names the exact target for the user; the model only ever sees the reason.
     const input = event.input as Record<string, unknown>
-    const target = String(input.command ?? input.path ?? input.file_path ?? "")
+    const target =
+      [input.command, input.path, input.file_path].find((v) => typeof v === "string") ?? ""
     // Approval covers this one execution only; it is never stored or reused.
     if (await ctx.ui.confirm(`Allow ${event.toolName}? (${decision.reason})`, target)) return
     return { block: true, reason: `pi-guard: denied by user (${decision.reason})` }

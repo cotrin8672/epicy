@@ -30,7 +30,7 @@ describe("decide: the plan's table", () => {
     expect(decide(input(over)).verdict).toBe(verdict)
   })
 
-  it("computes T, H, trigger and needed as in the plan", () => {
+  it("computes T, H, trigger and needed as in the plan", async () => {
     expect(decide(input())).toMatchObject({
       limit: 114_688,
       headroom: 12_288,
@@ -39,7 +39,7 @@ describe("decide: the plan's table", () => {
     })
   })
 
-  it("waits longer when growth is slower (G=1024 starts at U=111616)", () => {
+  it("waits longer when growth is slower (G=1024 starts at U=111616)", async () => {
     expect(decide(input({ growth: 1024, usedTokens: 111_615, reclaimable: 1e6 })).verdict).toBe(
       "none",
     )
@@ -71,8 +71,8 @@ const arbInput = fc.record({
 })
 
 describe("decide properties", () => {
-  it("more reclaimable tokens never turn a candidate into anything else", () => {
-    fc.assert(
+  it("more reclaimable tokens never turn a candidate into anything else", async () => {
+    await fc.assert(
       fc.property(arbInput, fc.nat(50_000), (over, extra) => {
         const before = decide(input(over))
         const after = decide(input({ ...over, reclaimable: over.reclaimable + extra }))
@@ -80,8 +80,8 @@ describe("decide properties", () => {
       }),
     )
   })
-  it("a candidate always meets both thresholds", () => {
-    fc.assert(
+  it("a candidate always meets both thresholds", async () => {
+    await fc.assert(
       fc.property(arbInput, (over) => {
         const d = decide(input(over))
         return (
@@ -106,7 +106,7 @@ describe("growthP75", () => {
 })
 
 describe("reclaimableTokens", () => {
-  it("protects the last leadTurns turns and the newest keepRecentTokens", () => {
+  it("protects the last leadTurns turns and the newest keepRecentTokens", async () => {
     // tokens: 1000 (age 0), 10000, 20000, 10000. leadTurns=1 keeps age 0; then 10000 + 20000
     // fill the 20000-token window; only the last 10000 is freed, minus a 32-token stub.
     const samples = [
@@ -117,7 +117,7 @@ describe("reclaimableTokens", () => {
     ]
     expect(reclaimableTokens(samples, 20_000, 1)).toBe(9968)
   })
-  it("never counts a result whose stub costs more than it frees", () => {
+  it("never counts a result whose stub costs more than it frees", async () => {
     expect(reclaimableTokens([{ chars: 80, age: 5 }], 0, 0)).toBe(0)
   })
 })

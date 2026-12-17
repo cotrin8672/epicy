@@ -25,39 +25,39 @@ export function cleanOutput(text: string): string {
 }
 
 const byteLength = (text: string) => Buffer.byteLength(text, "utf8")
+/** UTF-8 continuation bytes look like 10xxxxxx; a cut must never land on one. */
+const isContinuation = (byte: number | undefined) => byte !== undefined && (byte & 0xc0) === 0x80
 
 /** The longest prefix of `text` within `maxBytes` UTF-8 bytes, cut on a code point. */
 export function headWithinBytes(text: string, maxBytes: number): string {
-  let bytes = 0
-  let end = 0
-  for (const char of text) {
-    bytes += byteLength(char)
-    if (bytes > maxBytes) break
-    end += char.length
-  }
-  return text.slice(0, end)
+  const bytes = Buffer.from(text, "utf8")
+  let end = Math.min(Math.max(maxBytes, 0), bytes.length)
+  while (end > 0 && isContinuation(bytes[end])) end--
+  return bytes.subarray(0, end).toString("utf8")
 }
 
 /** The longest suffix of `text` within `maxBytes` UTF-8 bytes, cut on a code point. */
 export function tailWithinBytes(text: string, maxBytes: number): string {
-  const chars = [...text]
-  let bytes = 0
-  let start = chars.length
-  while (start > 0 && bytes + byteLength(chars[start - 1]!) <= maxBytes)
-    bytes += byteLength(chars[--start]!)
-  return chars.slice(start).join("")
+  const bytes = Buffer.from(text, "utf8")
+  let start = Math.max(bytes.length - Math.max(maxBytes, 0), 0)
+  while (start < bytes.length && isContinuation(bytes[start])) start++
+  return bytes.subarray(start).toString("utf8")
 }
 
 export type LogSnapshot = { head: string; tail: string; omittedBytes: number; totalBytes: number }
 
 /**
  * Keeps the beginning and the end of a text stream within `maxBytes` UTF-8 bytes and counts what
- * it dropped. Retained bytes never exceed the cap and a cut never splits a code point.
+ * it dropped. Retained bytes never exceed the cap, a cut never splits a code point, and each append
+ * costs O(chunk), so a 100 MiB build log never stalls the process.
  */
 export class BoundedLog {
   private head = ""
+  private headBytes = 0
   private headFull = false
-  private tail = ""
+  /** Recent chunks. Old ones are dropped whole; the exact cut happens once, in snapshot(). */
+  private tail: { text: string; bytes: number }[] = []
+  private tailBytes = 0
   private totalBytes = 0
   private readonly headBudget: number
   private readonly tailBudget: number
@@ -68,26 +68,26 @@ export class BoundedLog {
   }
 
   append(chunk: string): void {
-    this.totalBytes += byteLength(chunk)
+    const bytes = byteLength(chunk)
+    this.totalBytes += bytes
     // Fill the head first; once a character does not fit, everything else goes to the tail.
-    const toHead = this.headFull
-      ? ""
-      : headWithinBytes(chunk, this.headBudget - byteLength(this.head))
+    const toHead = this.headFull ? "" : headWithinBytes(chunk, this.headBudget - this.headBytes)
     this.head += toHead
+    this.headBytes += byteLength(toHead)
     const rest = chunk.slice(toHead.length)
-    if (rest) this.headFull = true
-    // shortcut: the tail is re-cut on every append (O(tail) per chunk); fine for logs up to tens of MiB.
-    if (rest) this.tail = tailWithinBytes(this.tail + rest, this.tailBudget)
+    if (!rest) return
+    this.headFull = true
+    this.tail.push({ text: rest, bytes: bytes - byteLength(toHead) })
+    this.tailBytes += bytes - byteLength(toHead)
+    while (this.tail.length > 1 && this.tailBytes - this.tail[0]!.bytes >= this.tailBudget) {
+      this.tailBytes -= this.tail.shift()!.bytes
+    }
   }
 
   snapshot(): LogSnapshot {
-    const kept = byteLength(this.head) + byteLength(this.tail)
-    return {
-      head: this.head,
-      tail: this.tail,
-      omittedBytes: this.totalBytes - kept,
-      totalBytes: this.totalBytes,
-    }
+    const tail = tailWithinBytes(this.tail.map((chunk) => chunk.text).join(""), this.tailBudget)
+    const omittedBytes = this.totalBytes - this.headBytes - byteLength(tail)
+    return { head: this.head, tail, omittedBytes, totalBytes: this.totalBytes }
   }
 }
 

@@ -79,3 +79,17 @@ it("an invalid guard config fails closed: every tool call is denied", async () =
     },
   ])
 })
+
+it("restricted: `@.env` is treated as .env (Pi strips the @)", async () => {
+  h = await createPiHarness({
+    extensions: [guard],
+    files: { ".env": "TOKEN=1", "harness.json": config("restricted") },
+    responses: [
+      fauxAssistantMessage(fauxToolCall("read", { path: "@.env" })),
+      fauxAssistantMessage("done"),
+    ],
+  })
+  await h.session.prompt("go")
+  expect(toolResults()).toMatchObject([{ toolName: "read", isError: true }])
+  expect(JSON.stringify(h.contexts[1])).not.toContain("TOKEN=1")
+})

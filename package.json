@@ -5,15 +5,15 @@
   "scripts": {
     "fmt": "oxfmt --write .",
     "fmt:check": "oxfmt --check .",
-    "lint": "oxlint",
-    "lint:fix": "oxlint --fix",
+    "lint": "oxlint --type-aware",
+    "lint:fix": "oxlint --type-aware --fix",
     "typecheck": "tsrs --noEmit -p tsconfig.json",
     "typecheck:reference": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
     "coverage": "vitest run --coverage",
     "check:pack": "node tooling/check-pack/index.ts",
-    "check": "oxfmt --check . && oxlint && tsrs --noEmit -p tsconfig.json && vitest run"
+    "check": "oxfmt --check . && oxlint --type-aware && tsrs --noEmit -p tsconfig.json && vitest run"
   },
   "devDependencies": {
     "@earendil-works/pi-agent-core": "catalog:",
@@ -25,6 +25,7 @@
     "fast-check": "catalog:",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",
+    "oxlint-tsgolint": "catalog:",
     "publint": "catalog:",
     "tsdown": "catalog:",
     "tsrs": "catalog:",

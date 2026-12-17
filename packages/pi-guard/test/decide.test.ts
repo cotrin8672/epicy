@@ -83,7 +83,7 @@ describe("decide", () => {
     expect(verdicts(request)).toEqual([trusted, restricted])
   })
 
-  it("never echoes the path in the reason", () => {
+  it("never echoes the path in the reason", async () => {
     expect(decide({ ...base, tool: "write", input: { path: "/secret/.env" } }).reason).toBe(
       "sensitive path",
     )
@@ -147,8 +147,8 @@ const anyPath = fc.option(
 )
 
 describe("decide properties", () => {
-  it("restricted is never more permissive than trusted", () => {
-    fc.assert(
+  it("restricted is never more permissive than trusted", async () => {
+    await fc.assert(
       fc.property(
         anyTool,
         anyPath,
@@ -167,8 +167,8 @@ describe("decide properties", () => {
     )
   })
 
-  it("a path that climbs out with .. is never allowed", () => {
-    fc.assert(
+  it("a path that climbs out with .. is never allowed", async () => {
+    await fc.assert(
       fc.property(
         fc.constantFrom("read", "write", "edit", "grep", "ls"),
         fc.integer({ min: 3, max: 6 }),

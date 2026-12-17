@@ -9,7 +9,7 @@ import {
 import { loadConfig } from "@internal/config"
 import { type Events, scopeFrom } from "@internal/contracts"
 import { type Static, Type } from "typebox"
-import { decodeText } from "./domain/encoding.ts"
+import { decodeText, encodeLike } from "./domain/encoding.ts"
 import { applyReplace, type ReplaceError, versionOf } from "./domain/replace.ts"
 
 const schema = Type.Object(
@@ -97,7 +97,7 @@ export default function adaptiveEdit(pi: ExtensionAPI) {
         const target = resolve(ctx.cwd, stripAt(params.path))
         return withFileMutationQueue(target, async () => {
           const real = await realpathOr(target)
-          const current = await readFile(real).catch(() => undefined)
+          const current = await readExisting(real)
           if (!current) return fail(ctx, "error", `cannot edit ${params.path}: file does not exist`)
           const seen = reads.get(real)
           if (seen?.hash !== versionOf(current))
@@ -142,14 +142,15 @@ export default function adaptiveEdit(pi: ExtensionAPI) {
         const target = resolve(ctx.cwd, stripAt(params.path))
         return withFileMutationQueue(target, async () => {
           const real = await realpathOr(target)
-          const existing = await readFile(real).catch(() => undefined)
+          const existing = await readExisting(real)
+          let decoded: ReturnType<typeof decodeText> | undefined
           if (existing) {
             const seen = reads.get(real)
             if (!seen?.full)
               return fail(ctx, "stale", `stale: read all of ${params.path} before overwriting it`)
             if (seen.hash !== versionOf(existing))
               return fail(ctx, "stale", `stale: ${params.path} changed since it was read`)
-            const decoded = decodeText(existing)
+            decoded = decodeText(existing)
             if (!decoded.ok)
               return fail(
                 ctx,
@@ -159,7 +160,7 @@ export default function adaptiveEdit(pi: ExtensionAPI) {
           } else {
             await mkdir(dirname(real), { recursive: true })
           }
-          const bytes = new TextEncoder().encode(params.content)
+          const bytes = encodeLike(params.content, decoded?.ok ? decoded : undefined)
           await writeFile(real, bytes)
           reads.set(real, { hash: versionOf(bytes), full: true })
           emit(ctx, "ok")
@@ -167,6 +168,16 @@ export default function adaptiveEdit(pi: ExtensionAPI) {
         })
       },
     })
+  }
+}
+
+/** The file's bytes, or undefined when it does not exist. Any other read error is thrown. */
+async function readExisting(path: string): Promise<Buffer | undefined> {
+  try {
+    return await readFile(path)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined
+    throw error
   }
 }
 

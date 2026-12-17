@@ -57,7 +57,10 @@ it("backgrounds a long command, then pi-job stop cancels it and it is announced 
 
   h.faux.appendResponses([bash({ command: "pi-job stop job-1" }), done])
   await h.session.prompt("stop it")
-  expect(bashResults().at(-1)).toMatchObject({ details: { state: "cancelled", jobId: "job-1" } })
+  expect(bashResults().at(-1)).toMatchObject({
+    isError: true,
+    details: { state: "cancelled", jobId: "job-1" },
+  })
   expect(notices()).toHaveLength(1)
 })
 
@@ -103,4 +106,12 @@ it("uses the shellPath setting, like Pi's own bash (regression)", async () => {
   })
   await h.session.prompt("go")
   expect(bashResults()).toMatchObject([{ isError: true, details: { state: "failed_to_start" } }])
+})
+
+it("a non-zero exit is an error result, like Pi's own bash", async () => {
+  h = await createPiHarness({ extensions: [shell], responses: [bash({ command: "exit 3" }), done] })
+  await h.session.prompt("go")
+  expect(bashResults()).toMatchObject([
+    { isError: true, details: { state: "completed", exitCode: 3 } },
+  ])
 })

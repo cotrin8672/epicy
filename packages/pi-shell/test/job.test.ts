@@ -84,8 +84,8 @@ const anyEvent = fc.constantFrom<JobEvent>(spawned, waited, stop, exit(0), exit(
 })
 
 describe("job lifecycle properties", () => {
-  it("at most one kill, at most one notice, and only for a job the model saw as running", () => {
-    fc.assert(
+  it("at most one kill, at most one notice, and only for a job the model saw as running", async () => {
+    await fc.assert(
       fc.property(fc.array(anyEvent, { maxLength: 40 }), (events) => {
         const { job, effects } = run(...events)
         expect(effects.filter((e) => e === "kill").length).toBeLessThanOrEqual(1)
@@ -96,8 +96,8 @@ describe("job lifecycle properties", () => {
     )
   })
 
-  it("finished is terminal: no event changes it or causes an effect", () => {
-    fc.assert(
+  it("finished is terminal: no event changes it or causes an effect", async () => {
+    await fc.assert(
       fc.property(fc.array(anyEvent, { maxLength: 20 }), anyEvent, (events, next) => {
         const finished: Job = run(...events, spawned, exit(0)).job
         expect(transition(finished, next)).toEqual({ job: finished, effects: [] })
@@ -105,8 +105,8 @@ describe("job lifecycle properties", () => {
     )
   })
 
-  it("an outcome exists exactly when the job is finished", () => {
-    fc.assert(
+  it("an outcome exists exactly when the job is finished", async () => {
+    await fc.assert(
       fc.property(fc.array(anyEvent, { maxLength: 40 }), (events) => {
         const { job } = run(...events)
         expect(job.outcome !== undefined).toBe(job.state === "finished")

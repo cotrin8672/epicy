@@ -21,15 +21,17 @@ export default function meter(pi: ExtensionAPI) {
   let requestStartedAt = Date.now()
   let turn = 0
   const appended = new Set<string>() // messageEntryIds that already got a meter
+  let unsubscribe: (() => void) | undefined
 
-  pi.events.on("harness.v1.jobs", (data) => {
-    const event = data as Events["harness.v1.jobs"]
-    if (!scope || !sameScope(event, scope)) return
-    if (jobs && event.seq <= jobs.seq) return // stale or duplicate
-    jobs = event
-  })
+  pi.on("session_shutdown", () => unsubscribe?.())
 
   pi.on("session_start", (_event, ctx) => {
+    unsubscribe = pi.events.on("harness.v1.jobs", (data) => {
+      const event = data as Events["harness.v1.jobs"]
+      if (!scope || !sameScope(event, scope)) return
+      if (jobs && event.seq <= jobs.seq) return // stale or duplicate
+      jobs = event
+    })
     const result = loadConfig(ctx, "meter", schema, defaults)
     for (const message of result.diagnostics) ctx.ui.notify(message, "warning")
     config = result.config

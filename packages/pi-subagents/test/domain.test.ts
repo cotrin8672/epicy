@@ -46,9 +46,9 @@ describe("resolvePersona (plan ch.11)", () => {
     })
   })
 
-  it("only ever narrows the parent's tools and never grants a forbidden one", () => {
+  it("only ever narrows the parent's tools and never grants a forbidden one", async () => {
     const tools = fc.uniqueArray(fc.constantFrom(...ALL), { maxLength: 8 })
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.constantFrom("explorer", "reviewer", "web_searcher"),
         tools,
@@ -105,7 +105,7 @@ const stream = [
 ].join("\n")
 
 describe("parseChildOutput / childStatus", () => {
-  it("takes the last answer and counts the model requests", () => {
+  it("takes the last answer and counts the model requests", async () => {
     expect(parseChildOutput(stream)).toEqual({
       text: "status: completed",
       requests: 2,
@@ -114,7 +114,7 @@ describe("parseChildOutput / childStatus", () => {
     })
     expect(parseChildOutput(stream.replaceAll("\n", "\r\n")).requests).toBe(2)
   })
-  it("ignores noise and empty output", () => {
+  it("ignores noise and empty output", async () => {
     expect(parseChildOutput("{nope\nplain text\n")).toEqual({
       text: "",
       requests: 0,

@@ -1,4 +1,5 @@
 import { realpathSync } from "node:fs"
+import { homedir } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
 import { containsPath, type Paths } from "./domain/paths.ts"
 
@@ -23,10 +24,22 @@ function realpathOfNearestAncestor(absolute: string): string {
   }
 }
 
+/**
+ * Read the path the way Pi's file tools do (a leading "@" is dropped, "~" is the home directory),
+ * otherwise `@.env` would look harmless here and still reach `.env`.
+ */
+// shortcut: Pi's other aliases (file:// URLs, unicode-space variants) are not normalized; add them if
+// Pi exports its path helpers.
+export function normalizeToolPath(input: string): string {
+  const path = input.startsWith("@") ? input.slice(1) : input
+  if (path === "~") return homedir()
+  return path.startsWith("~/") || path.startsWith("~\\") ? join(homedir(), path.slice(2)) : path
+}
+
 export function createNodePaths(): Paths {
   const caseInsensitive = process.platform === "win32"
   return {
-    resolve: (input, cwd) => realpathOfNearestAncestor(resolve(cwd, input)),
+    resolve: (input, cwd) => realpathOfNearestAncestor(resolve(cwd, normalizeToolPath(input))),
     contains: (parent, child) => containsPath(parent, child, caseInsensitive),
   }
 }

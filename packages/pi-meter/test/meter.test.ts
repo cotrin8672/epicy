@@ -20,8 +20,8 @@ describe("formatMeter", () => {
     expect(formatMeter(input)).toBe(expected)
   })
 
-  it("only ever contains the fixed fields and numbers", () => {
-    fc.assert(
+  it("only ever contains the fixed fields and numbers", async () => {
+    await fc.assert(
       fc.property(
         fc.option(fc.nat(), { nil: null }),
         fc.option(fc.nat(), { nil: undefined }),

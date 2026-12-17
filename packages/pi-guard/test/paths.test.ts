@@ -1,5 +1,5 @@
 import { mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
 import { containsPath } from "../src/domain/paths.ts"
@@ -54,5 +54,18 @@ describe("createNodePaths", () => {
     const target = paths.resolve("link/secret.txt", workspace)
     expect(target).toBe(join(outside, "secret.txt"))
     expect(paths.contains(workspace, target)).toBe(false)
+  })
+})
+
+describe("Pi's path aliases (regression: @.env must not slip past the guard)", () => {
+  const paths = createNodePaths()
+  it.each([
+    ["@.env", "/work/.env"],
+    ["@src/a.ts", "/work/src/a.ts"],
+  ])("%s resolves like Pi's tools: %s", (input, expected) => {
+    expect(paths.resolve(input, "/work").replaceAll("\\", "/")).toMatch(new RegExp(`${expected}$`))
+  })
+  it("expands ~ to the home directory", () => {
+    expect(paths.resolve("~/x.txt", "/work")).toBe(join(realpathSync(homedir()), "x.txt"))
   })
 })

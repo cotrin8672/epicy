@@ -81,17 +81,25 @@ export default function shell(pi: ExtensionAPI) {
       } satisfies Events["harness.v1.jobs"])
   }
 
+  let unsubscribe: (() => void) | undefined
+
   pi.on("session_start", (_event, startCtx) => {
     const loaded = loadConfig(startCtx, "shell", schema, defaults)
     for (const message of loaded.diagnostics) startCtx.ui.notify(message, "warning")
     config = loaded.config?.enabled ? loaded.config : undefined
     ctx = startCtx
+    jobs.clear() // jobs belong to one session
+    pendingNotices.length = 0
+    unsubscribe = pi.events.on("harness.v1.jobs.query", (data) => {
+      if (ctx && sameScope(data as Events["harness.v1.jobs.query"], scopeFrom(ctx))) publish()
+    })
     // Registered only when enabled, so a disabled plugin leaves Pi's own bash in place.
     if (config) registerBash(config)
   })
 
   pi.on("session_shutdown", () => {
     for (const entry of jobs.values()) apply(entry, { type: "stop" })
+    unsubscribe?.()
     ctx = undefined
   })
 
@@ -110,10 +118,6 @@ export default function shell(pi: ExtensionAPI) {
   // A notice that arrived after the last boundary is shown now and kept for the next user input.
   pi.on("agent_settled", (_event, settledCtx) => {
     for (const text of pendingNotices.splice(0)) deliverWhileIdle(settledCtx, text)
-  })
-
-  pi.events.on("harness.v1.jobs.query", (data) => {
-    if (ctx && sameScope(data as Events["harness.v1.jobs.query"], scopeFrom(ctx))) publish()
   })
 
   pi.registerCommand("hjobs", {
@@ -285,7 +289,8 @@ function result(e: Entry) {
   return {
     content: [{ type: "text" as const, text }],
     details: { state, jobId: e.id, exitCode, durationMs: elapsed(e), logPath: e.logPath },
-    isError: o?.kind === "failed_to_start",
+    // Like Pi's own bash: a non-zero exit, a cancel or a start failure is an error result.
+    isError: o !== undefined && (o.kind !== "exited" || o.exitCode !== 0),
   }
 }
 

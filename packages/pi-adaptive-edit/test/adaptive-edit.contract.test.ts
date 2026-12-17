@@ -94,3 +94,39 @@ it("native (default) leaves Pi's own edit tool in place", async () => {
   expect(results()).toMatchObject([{ tool: "edit", isError: true }])
   expect(note()).toBe("alpha\nbeta\n")
 })
+
+it("a full overwrite after a full read keeps the file's BOM and CRLF", async () => {
+  h = await createPiHarness({
+    extensions: [adaptiveEdit],
+    files: { "harness.json": config, "note.txt": "\uFEFFalpha\r\nbeta\r\n" },
+    responses: [
+      read,
+      fauxAssistantMessage(fauxToolCall("write", { path: "note.txt", content: "one\ntwo\n" })),
+      done,
+    ],
+  })
+  await h.session.prompt("go")
+  expect(results().at(-1)).toMatchObject({ tool: "write", isError: false })
+  expect([...readFileSync(join(h.dir, "note.txt"))]).toEqual([
+    ...Buffer.from("\uFEFFone\r\ntwo\r\n", "utf8"),
+  ])
+})
+
+it("a partial read allows an edit but not a full overwrite", async () => {
+  h = await createPiHarness({
+    extensions: [adaptiveEdit],
+    files: { "harness.json": config, "note.txt": "alpha\nbeta\n" },
+    responses: [
+      fauxAssistantMessage(fauxToolCall("read", { path: "note.txt", offset: 1, limit: 1 })),
+      fauxAssistantMessage(fauxToolCall("write", { path: "note.txt", content: "lost\n" })),
+      edit,
+      done,
+    ],
+  })
+  await h.session.prompt("go")
+  expect(results().slice(1)).toMatchObject([
+    { tool: "write", isError: true, text: expect.stringContaining("read all of") },
+    { tool: "edit", isError: false },
+  ])
+  expect(note()).toBe("alpha\ngamma\n")
+})

@@ -40,7 +40,7 @@ describe("classifyOutcome", () => {
 })
 
 describe("summarize", () => {
-  it("reports nothing for an empty session", () => {
+  it("reports nothing for an empty session", async () => {
     expect(summarize([])).toEqual({
       requests: 0,
       toolCalls: { total: 0, direct: 0, nested: 0 },
@@ -49,7 +49,7 @@ describe("summarize", () => {
     })
   })
 
-  it("counts requests, tool calls by origin and tool time", () => {
+  it("counts requests, tool calls by origin and tool time", async () => {
     const summary = summarize([
       usage(),
       tool({ durationMs: 10 }),
@@ -63,7 +63,7 @@ describe("summarize", () => {
     })
   })
 
-  it("sums reported tokens and keeps all-unknown sums null, not zero", () => {
+  it("sums reported tokens and keeps all-unknown sums null, not zero", async () => {
     const summary = summarize([
       usage({ input: null, output: 20, cacheWrite: null }),
       usage({ input: 30, output: null, cacheWrite: null }),
@@ -71,7 +71,7 @@ describe("summarize", () => {
     expect(summary.tokens).toEqual({ input: 30, output: 20, cacheRead: 10, cacheWrite: null })
   })
 
-  it("formats the four summary lines", () => {
+  it("formats the four summary lines", async () => {
     const text = formatSummary(summarize([usage({ cacheWrite: null }), tool({ origin: "nested" })]))
     expect(text).toBe(
       [
@@ -98,16 +98,16 @@ const arbRecord: fc.Arbitrary<TelemetryRecord> = fc.oneof(
 )
 
 describe("summarize properties", () => {
-  it("does not depend on record order", () => {
-    fc.assert(
+  it("does not depend on record order", async () => {
+    await fc.assert(
       fc.property(fc.array(arbRecord, { maxLength: 20 }), (list) => {
         expect(summarize([...list].reverse())).toEqual(summarize(list))
       }),
     )
   })
 
-  it("splits every tool call into direct or nested", () => {
-    fc.assert(
+  it("splits every tool call into direct or nested", async () => {
+    await fc.assert(
       fc.property(fc.array(arbRecord, { maxLength: 20 }), (list) => {
         const { toolCalls } = summarize(list)
         expect(toolCalls.direct + toolCalls.nested).toBe(toolCalls.total)
@@ -116,8 +116,8 @@ describe("summarize properties", () => {
     )
   })
 
-  it("keeps a token sum null exactly when no record reported it", () => {
-    fc.assert(
+  it("keeps a token sum null exactly when no record reported it", async () => {
+    await fc.assert(
       fc.property(fc.array(arbRecord, { maxLength: 20 }), (list) => {
         const reported = list.some((r) => r.kind === "usage" && r.input !== null)
         expect(summarize(list).tokens.input === null).toBe(!reported)

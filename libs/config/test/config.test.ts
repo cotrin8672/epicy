@@ -4,21 +4,21 @@ import { describe, expect, it } from "vitest"
 import { merge, resolveConfig } from "../src/index.ts"
 
 describe("merge", () => {
-  it("merges objects recursively and replaces arrays", () => {
+  it("merges objects recursively and replaces arrays", async () => {
     expect(merge({ n: { a: 1, b: 2 }, xs: [1, 2] }, { n: { b: 3 }, xs: [4] })).toEqual({
       n: { a: 1, b: 3 },
       xs: [4],
     })
   })
 
-  it("keeps __proto__ as data", () => {
+  it("keeps __proto__ as data", async () => {
     const result = merge({}, JSON.parse('{"__proto__":{"polluted":true}}')) as object
     expect(Object.getPrototypeOf(result)).toBe(Object.prototype)
     expect(({} as Record<string, unknown>).polluted).toBeUndefined()
   })
 
-  it("keeps keys of both sides and does not mutate inputs", () => {
-    fc.assert(
+  it("keeps keys of both sides and does not mutate inputs", async () => {
+    await fc.assert(
       fc.property(fc.jsonValue(), fc.jsonValue(), (a, b) => {
         const left = { n: { a } }
         const right = { n: { b } }
@@ -29,8 +29,8 @@ describe("merge", () => {
     )
   })
 
-  it("replaces with any non-object override", () => {
-    fc.assert(
+  it("replaces with any non-object override", async () => {
+    await fc.assert(
       fc.property(
         fc.jsonValue(),
         fc.oneof(fc.array(fc.jsonValue()), fc.string(), fc.integer()),
@@ -41,8 +41,8 @@ describe("merge", () => {
     )
   })
 
-  it("is idempotent", () => {
-    fc.assert(
+  it("is idempotent", async () => {
+    await fc.assert(
       fc.property(fc.jsonValue(), fc.jsonValue(), (a, b) => {
         const once = merge(a, b)
         expect(merge(once, b)).toEqual(once)
@@ -64,7 +64,7 @@ describe("resolveConfig", () => {
   }
   const project = { plugins: { example: { limit: 3 } } }
 
-  it("applies defaults < user < project < exact model profile", () => {
+  it("applies defaults < user < project < exact model profile", async () => {
     expect(resolveConfig("example", schema, defaults, [user, project], "p/model")).toEqual({
       config: { enabled: true, limit: 4 },
       diagnostics: [],
@@ -75,13 +75,13 @@ describe("resolveConfig", () => {
     })
   })
 
-  it("ignores other plugins' sections", () => {
+  it("ignores other plugins' sections", async () => {
     expect(
       resolveConfig("example", schema, defaults, [{ plugins: { other: false } }]).config,
     ).toEqual(defaults)
   })
 
-  it("reports unknown keys and disables the plugin", () => {
+  it("reports unknown keys and disables the plugin", async () => {
     const result = resolveConfig("example", schema, defaults, [
       { plugins: { example: { typo: 1 } } },
     ])
@@ -89,7 +89,7 @@ describe("resolveConfig", () => {
     expect(result.diagnostics).toContain('plugins.example: unknown key "typo"')
   })
 
-  it("disables the plugin for a malformed section", () => {
+  it("disables the plugin for a malformed section", async () => {
     expect(
       resolveConfig("example", schema, defaults, [{ plugins: { example: null } }]).config,
     ).toBeUndefined()
