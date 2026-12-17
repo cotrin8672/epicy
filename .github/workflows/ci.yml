@@ -32,3 +32,8 @@ jobs:
       - run: pnpm typecheck:reference
       - run: pnpm -r run build
       - run: pnpm check:pack
+      - run: pnpm check:dist
+      - if: runner.os == 'Linux' # coverage is platform-independent
+        run: pnpm coverage
+      - if: runner.os == 'Linux' # mutation testing of src/domain (~1 min)
+        run: pnpm mutation

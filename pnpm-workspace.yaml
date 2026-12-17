@@ -13,6 +13,8 @@ catalog:
   "@earendil-works/pi-coding-agent": 1.10.0
   "@earendil-works/pi-tui": 1.10.0
   "@types/node": 26.6.12
+  "@stryker-mutator/core": 10.1.1
+  "@stryker-mutator/vitest-runner": 10.1.1
   "@vitest/coverage-v8": 5.1.2
   fast-check: 5.0.1
   oxfmt: 0.83.0

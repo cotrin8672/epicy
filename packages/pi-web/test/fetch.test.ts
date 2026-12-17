@@ -130,3 +130,15 @@ describe("fetchPage", () => {
     })
   })
 })
+
+describe("fetchPage time limit", () => {
+  it("gives up after timeoutMs (a server that never answers)", async () => {
+    const hang: FetchLike = (_url, { signal }) =>
+      new Promise((_resolve, reject) =>
+        signal.addEventListener("abort", () => reject(signal.reason)),
+      )
+    await expect(fetchPage("https://example.com/", deps(hang, { timeoutMs: 1 }))).rejects.toThrow(
+      /timeout|aborted/i,
+    )
+  })
+})

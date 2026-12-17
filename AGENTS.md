@@ -34,15 +34,19 @@ The design plan lives in `docs/plan/` (Japanese). Read the chapter for the packa
 
 ## Testing
 
-| Kind                   | Tool                                   | Use for                                                                                                   |
-| ---------------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Unit                   | vitest                                 | Every domain function, with expected values written by hand (never computed by the code under test)       |
-| Property / model-based | fast-check (seed fixed globally)       | Parsers, state machines, merge rules, anything with invariants. Shrunk failures become fixed `it()` cases |
-| Contract               | `libs/testing` (real Pi + faux model)  | The extension's observable behavior inside Pi: tool results, blocked calls, appended entries              |
-| Time                   | `vi.useFakeTimers()` / injected clocks | Never `setTimeout` waits in tests; use `vi.waitFor` on an observable condition                            |
+| Kind                   | Tool                                                     | Use for                                                                                                   |
+| ---------------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Unit                   | vitest                                                   | Every domain function, with expected values written by hand (never computed by the code under test)       |
+| Property / model-based | fast-check (seed fixed globally)                         | Parsers, state machines, merge rules, anything with invariants. Shrunk failures become fixed `it()` cases |
+| Contract               | `libs/testing` (real Pi + faux model)                    | The extension's observable behavior inside Pi: tool results, blocked calls, appended entries              |
+| Time                   | `vi.useFakeTimers()` / injected clocks                   | Never `setTimeout` waits in tests; use `vi.waitFor` on an observable condition                            |
+| Dist                   | `tests/dist.test.ts` (`pnpm check:dist`)                 | The built bundle of every package loads in a real Pi                                                      |
+| Mutation               | StrykerJS on `src/domain` (`pnpm mutation`)              | A surviving mutant is a missing assertion; equivalent mutants are left alone                              |
+| Coverage               | `@vitest/coverage-v8` floors per layer (`pnpm coverage`) | Only stops regressions; never lower a floor to make a change pass                                         |
 
 - A regression test must fail before the fix and pass after it.
-- `.only` is rejected and zero tests fail the run.
+- `.only` is rejected and zero tests fail the run. Every package needs unit and contract tests (`libs/testing/test/structure.test.ts`).
+- `fc.assert` returns a Promise in fast-check v5: always `await` it (type-aware lint enforces no floating promises).
 - Windows: if the default Git Bash is broken, point `EPICY_TEST_SHELL_PATH` at a working `bash.exe`.
 
 ## Commands
@@ -51,7 +55,9 @@ The design plan lives in `docs/plan/` (Japanese). Read the chapter for the packa
 pnpm install
 pnpm check            # fmt:check + lint + typecheck + test (run before every commit)
 pnpm exec vitest run --project pi-meter
-pnpm -r run build && pnpm check:pack
+pnpm -r run build && pnpm check:pack && pnpm check:dist
+pnpm coverage         # per-layer floors in vitest.config.ts
+pnpm mutation         # Stryker on src/domain, break threshold in stryker.config.json
 pnpm change           # record a change intent for released packages
 ```
 

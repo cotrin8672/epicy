@@ -193,3 +193,16 @@ it("runs web_searcher outside the project and without AGENTS.md", async () => {
   expect(options.cwd).not.toBe(h.dir)
   expect(options.input).toBe("@secrets.txt compare the specs")
 })
+
+it("cuts a child's answer to 16 KiB so one subagent cannot flood the parent", async () => {
+  const runChild: RunChild = async () => ({ stdout: answer("x".repeat(40_000)), exitCode: 0 })
+  h = await createPiHarness({
+    extensions: [createSubagents({ runChild })],
+    files: { "harness.json": config() },
+    responses: [fauxAssistantMessage(spawnCall("explorer", "dump")), fauxAssistantMessage("done")],
+  })
+  await h.session.prompt("go")
+  const [result] = results()
+  expect(result?.text.endsWith("[truncated]")).toBe(true)
+  expect(Buffer.byteLength(result?.text ?? "")).toBeLessThan(16 * 1024 + 200)
+})

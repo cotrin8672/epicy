@@ -73,3 +73,14 @@ it("shows the job count reported on pi.events, ignoring stale events", async () 
 
   expect(meters()[0]).toMatchObject({ content: expect.stringContaining("jobs 3]") })
 })
+
+it("shows the context estimate against the model's window", async () => {
+  h = await createPiHarness({ extensions: [meter], responses: twoTurns })
+  await h.session.prompt("go")
+  const window = h.faux.getModel().contextWindow
+  const [entry] = meters()
+  const content =
+    entry?.type === "custom_message" && typeof entry.content === "string" ? entry.content : ""
+  expect(content.startsWith("[ctx ~")).toBe(true)
+  expect(content).toContain(`/${Math.round(window / 1000)}k | turn 1 |`)
+})

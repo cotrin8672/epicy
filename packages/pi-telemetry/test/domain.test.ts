@@ -29,14 +29,17 @@ const tool = (over: Partial<ToolRecord> = {}): ToolRecord => ({
 
 describe("classifyOutcome", () => {
   it.each([
-    [{ isError: false, called: true, ran: true, aborted: false }, "ok"],
-    [{ isError: true, called: true, ran: true, aborted: false }, "error"],
-    [{ isError: true, called: true, ran: false, aborted: false }, "blocked"],
-    [{ isError: true, called: true, ran: false, aborted: true }, "aborted"],
-    [{ isError: true, called: false, ran: false, aborted: false }, "error"],
-    [{ isError: true, called: true, ran: true, aborted: true }, "aborted"],
-    [{ isError: true, called: false, ran: false, aborted: true }, "aborted"],
-    [{ isError: false, called: true, ran: true, aborted: true }, "ok"],
+    [{ isError: false, ran: true, aborted: false, text: "file" }, "ok"],
+    [{ isError: true, ran: true, aborted: false, text: "ENOENT" }, "error"],
+    [{ isError: true, ran: false, aborted: false, text: "pi-guard: sensitive path" }, "blocked"],
+    [{ isError: true, ran: false, aborted: false, text: "Tool ls not found" }, "error"],
+    [
+      { isError: true, ran: false, aborted: false, text: 'Validation failed for tool "read":' },
+      "error",
+    ],
+    [{ isError: true, ran: true, aborted: true, text: "Operation aborted" }, "aborted"],
+    [{ isError: true, ran: false, aborted: true, text: "" }, "aborted"],
+    [{ isError: false, ran: true, aborted: true, text: "file" }, "ok"],
   ] as const)("%o => %s", (input, expected) => {
     expect(classifyOutcome(input)).toBe(expected)
   })

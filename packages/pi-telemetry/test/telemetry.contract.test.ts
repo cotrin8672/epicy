@@ -116,3 +116,68 @@ it("records subagent runs reported on harness.v1.child", async () => {
     expect.objectContaining({ role: "explorer", requests: 3, outcome: "completed" }),
   ])
 })
+
+it.each(["first", "last"])(
+  "classifies a call blocked by another extension (loaded %s) as blocked",
+  async (position) => {
+    const blocker = (pi: ExtensionAPI) => pi.on("tool_call", () => ({ block: true, reason: "no" }))
+    const h = await createPiHarness({
+      // Guards often load before telemetry; then telemetry never sees the blocked tool_call.
+      extensions: position === "first" ? [blocker, telemetry] : [telemetry, blocker],
+      files: { "a.txt": "x" },
+      responses: [
+        fauxAssistantMessage(fauxToolCall("read", { path: "a.txt" })),
+        fauxAssistantMessage("done"),
+      ],
+    })
+    harnesses.push(h)
+    await h.session.prompt("go")
+    const dir = telemetryDir(h.dir)
+    const tools = await vi.waitFor(async () => {
+      const [name] = await readdir(dir)
+      if (!name) throw new Error("no file yet")
+      const found = (await readFile(join(dir, name), "utf8"))
+        .split("\n")
+        .filter(Boolean)
+        .map((l) => JSON.parse(l) as TelemetryRecord)
+      const tool = found.filter((r) => r.kind === "tool")
+      if (tool.length === 0) throw new Error("no tool record yet")
+      return tool
+    })
+    expect(tools).toEqual([
+      expect.objectContaining({ tool: "read", outcome: "blocked", origin: "direct" }),
+    ])
+  },
+)
+
+it("pins Pi's own rejections (unknown tool, invalid arguments) as errors, not blocks", async () => {
+  const h = await createPiHarness({
+    extensions: [telemetry],
+    responses: [
+      fauxAssistantMessage([
+        fauxToolCall("nope", {}, { id: "n1" }),
+        fauxToolCall("read", {}, { id: "r1" }),
+      ]),
+      fauxAssistantMessage("done"),
+    ],
+  })
+  harnesses.push(h)
+  await h.session.prompt("go")
+  const dir = telemetryDir(h.dir)
+  const tools = await vi.waitFor(async () => {
+    const [name] = await readdir(dir)
+    if (!name) throw new Error("no file yet")
+    const raw = await readFile(join(dir, name), "utf8")
+    const found = raw
+      .split(String.fromCharCode(10))
+      .filter(Boolean)
+      .map((l) => JSON.parse(l) as TelemetryRecord)
+    const tool = found.filter((r) => r.kind === "tool")
+    if (tool.length < 2) throw new Error("tool records missing")
+    return tool
+  })
+  expect(tools.map((t) => t.kind === "tool" && [t.tool, t.outcome])).toEqual([
+    ["nope", "error"],
+    ["read", "error"],
+  ])
+})

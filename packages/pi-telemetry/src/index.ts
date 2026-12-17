@@ -23,7 +23,7 @@ const schema = Type.Object(
 type Config = Static<typeof schema>
 const defaults: Config = { enabled: true, retentionDays: 14 }
 
-type PendingTool = { startedAt: number; called: boolean; ran: boolean }
+type PendingTool = { startedAt: number; ran: boolean }
 
 const tokenOrNull = (value: unknown): number | null =>
   typeof value === "number" && Number.isFinite(value) ? value : null
@@ -69,14 +69,7 @@ export default function telemetry(pi: ExtensionAPI) {
   })
 
   pi.on("tool_execution_start", (event) => {
-    if (enabled)
-      pending.set(event.toolCallId, { startedAt: performance.now(), called: false, ran: false })
-  })
-
-  // `tool_call` runs only for valid calls, so a call that never reached it was rejected by Pi.
-  pi.on("tool_call", (event) => {
-    const entry = pending.get(event.toolCallId)
-    if (entry) entry.called = true
+    if (enabled) pending.set(event.toolCallId, { startedAt: performance.now(), ran: false })
   })
 
   // `tool_result` runs only for calls that executed; blocked and aborted calls skip it.
@@ -100,9 +93,12 @@ export default function telemetry(pi: ExtensionAPI) {
       durationMs: Math.round(performance.now() - startedAt),
       outcome: classifyOutcome({
         isError: event.isError,
-        called: entry?.called ?? false,
         ran: entry?.ran ?? false,
         aborted: ctx.signal?.aborted === true,
+        text:
+          (
+            event.result as { content?: { type: string; text?: string }[] } | undefined
+          )?.content?.find((c) => c.type === "text")?.text ?? "",
       }),
     })
   })

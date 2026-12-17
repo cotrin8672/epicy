@@ -4,3 +4,5 @@ coverage/
 *.tgz
 artifacts/
 .tmp/
+.stryker-tmp/
+reports/

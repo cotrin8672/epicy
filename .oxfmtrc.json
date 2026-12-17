@@ -11,6 +11,8 @@
     "artifacts/**",
     ".tmp/**",
     "pnpm-lock.yaml",
-    "docs/plan/**"
+    "docs/plan/**",
+    ".stryker-tmp/**",
+    "reports/**"
   ]
 }

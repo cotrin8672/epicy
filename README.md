@@ -28,6 +28,8 @@ pnpm install
 pnpm check                              # format, lint, typecheck, tests
 pnpm exec vitest run --project pi-meter # one package
 pnpm -r run build && pnpm check:pack    # build and verify the npm tarballs
+pnpm check:dist                         # the built dist loads in a real Pi
+pnpm coverage && pnpm mutation          # coverage floors, mutation score (src/domain)
 ```
 
 Contract tests run a real Pi session against a scripted model (`libs/testing`), so they are

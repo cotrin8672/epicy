@@ -12,7 +12,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "coverage": "vitest run --coverage",
+    "mutation": "stryker run",
     "check:pack": "node tooling/check-pack/index.ts",
+    "check:dist": "vitest run --config vitest.dist.config.ts",
     "check": "oxfmt --check . && oxlint --type-aware && tsrs --noEmit -p tsconfig.json && vitest run"
   },
   "devDependencies": {
@@ -20,6 +22,9 @@
     "@earendil-works/pi-ai": "catalog:",
     "@earendil-works/pi-coding-agent": "catalog:",
     "@earendil-works/pi-tui": "catalog:",
+    "@internal/testing": "workspace:*",
+    "@stryker-mutator/core": "catalog:",
+    "@stryker-mutator/vitest-runner": "catalog:",
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "fast-check": "catalog:",
