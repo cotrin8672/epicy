@@ -1,20 +1,21 @@
 import { spawn } from "node:child_process"
 
 export type ChildRun = { stdout: string; exitCode: number }
-/** Starts one child `pi` (node running `args[0]`) and resolves with its stdout and exit code. */
+/** Starts one child `pi` (node running `args[0]`), pipes `input` to its stdin, resolves with stdout and exit code. */
 export type RunChild = (
   args: readonly string[],
-  options: { cwd: string; env: NodeJS.ProcessEnv; signal: AbortSignal },
+  options: { cwd: string; env: NodeJS.ProcessEnv; input: string; signal: AbortSignal },
 ) => Promise<ChildRun>
 
-export const runChildProcess: RunChild = (args, { cwd, env, signal }) =>
+export const runChildProcess: RunChild = (args, { cwd, env, input, signal }) =>
   new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [...args], {
       cwd,
       env,
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
     })
+    child.stdin.end(input)
     let stdout = ""
     child.stdout.setEncoding("utf8").on("data", (chunk: string) => (stdout += chunk))
     // shortcut: stderr is dropped, so a failed child reports its exit code only; keep its tail when

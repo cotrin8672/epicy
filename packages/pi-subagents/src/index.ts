@@ -1,3 +1,4 @@
+import { tmpdir } from "node:os"
 import { type ExtensionAPI, truncateHead } from "@earendil-works/pi-coding-agent"
 import { loadConfig } from "@internal/config"
 import { type Events, scopeFrom } from "@internal/contracts"
@@ -108,7 +109,8 @@ export function createSubagents({ runChild = runChildProcess }: { runChild?: Run
             entry: process.argv[1] ?? "pi",
             tools: persona.tools,
             instructions: persona.instructions,
-            task: params.task,
+            // Web research must not see project files or instructions (plan ch.11).
+            noContextFiles: persona.web,
             model,
             thinking: params.thinking ?? ctx.thinkingLevel,
           })
@@ -119,8 +121,9 @@ export function createSubagents({ runChild = runChildProcess }: { runChild?: Run
             stop.aborted
               ? undefined
               : runChild(args, {
-                  cwd: ctx.cwd,
+                  cwd: persona.web ? tmpdir() : ctx.cwd,
                   env: { ...process.env, [SUBAGENT_ENV]: "1" },
+                  input: params.task,
                   signal: stop,
                 }),
           )

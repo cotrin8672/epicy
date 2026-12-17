@@ -81,7 +81,7 @@ export default function context(pi: ExtensionAPI) {
       usedTokens: used,
       growth: growthP75(growth),
       reclaimable: reclaimableTokens(
-        toolResultSamples(ctx.sessionManager.getBranch()),
+        toolResultSamples(ctx.sessionManager.buildContextEntries()),
         keepRecentTokens,
       ),
       keepRecentTokens,
@@ -125,7 +125,7 @@ export default function context(pi: ExtensionAPI) {
   })
 }
 
-/** Text size and age in turns of every tool result on the branch. */
+/** Text size and age in turns of every tool result still in the model's context (compaction applied). */
 function toolResultSamples(branch: readonly SessionEntry[]): ToolResultSample[] {
   const samples: ToolResultSample[] = []
   let age = 0

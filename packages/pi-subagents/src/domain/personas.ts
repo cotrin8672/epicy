@@ -12,7 +12,7 @@ export type PersonasConfig = {
   webTools?: readonly string[] | undefined
 }
 export type ResolvedPersona =
-  | { ok: true; tools: string[]; instructions: string }
+  | { ok: true; tools: string[]; instructions: string; web: boolean }
   | { ok: false; reason: string }
 
 const REPORT = "Answer with: status (completed or partial), summary, evidence, open questions."
@@ -60,10 +60,14 @@ export function resolvePersona(
   if (missing.length > 0)
     return { ok: false, reason: `the parent session has no ${missing.join(", ")}` }
 
+  // A web persona never touches local files: local read tools are refused in webTools.
+  const local = persona.tools === "web" ? wanted.filter((tool) => READ_ONLY.includes(tool)) : []
+  if (local.length > 0)
+    return { ok: false, reason: `webTools must not include local tools (${local.join(", ")})` }
   const tools = [...new Set(wanted)].filter(
     (tool) => parentTools.includes(tool) && !FORBIDDEN_TOOLS.includes(tool),
   )
   if (tools.length === 0)
     return { ok: false, reason: `no "${name}" tool is active in the parent session` }
-  return { ok: true, tools, instructions: persona.instructions }
+  return { ok: true, tools, instructions: persona.instructions, web: persona.tools === "web" }
 }

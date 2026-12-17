@@ -1,7 +1,10 @@
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/compat"
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
 import { createPiHarness, type PiHarness } from "@internal/testing"
+import { Type } from "typebox"
 import { afterEach, expect, it } from "vitest"
 import type { RunChild } from "../src/adapters/child.ts"
+import { CHILD_PROMPT } from "../src/domain/child.ts"
 import subagents, { createSubagents } from "../src/index.ts"
 
 let h: PiHarness
@@ -53,9 +56,15 @@ it("returns the child's report; the child gets only the persona's tools, the cwd
   const [[args, options]] = calls as [Parameters<RunChild>]
   // The harness session has read, bash, edit, write active; the explorer only gets read.
   expect(args.slice(1, 7)).toEqual(["--mode", "json", "-p", "--no-session", "--tools", "read"])
-  expect(args.slice(-2)).toEqual(["--", "find the parser"])
+  // The task goes on stdin: Pi would read an argument starting with "@" as a file attachment.
+  expect(args.slice(-2)).toEqual(["--", CHILD_PROMPT])
+  expect(args).not.toContain("find the parser")
   expect(args[args.indexOf("--model") + 1]).toMatch(/^faux\//)
-  expect(options).toMatchObject({ cwd: h.dir, env: { EPICY_SUBAGENT: "1" } })
+  expect(options).toMatchObject({
+    cwd: h.dir,
+    input: "find the parser",
+    env: { EPICY_SUBAGENT: "1" },
+  })
 })
 
 it("runs at most `parallel` children at once (3 calls, parallel 2)", async () => {
@@ -148,4 +157,39 @@ it("aborting the parent stops running children and never starts the queued one",
   await h.session.prompt("go")
   await h.session.waitForIdle()
   expect({ started, stopped }).toEqual({ started: 2, stopped: 2 })
+})
+
+it("runs web_searcher outside the project and without AGENTS.md", async () => {
+  const calls: Parameters<RunChild>[] = []
+  const runChild: RunChild = async (...call) => (
+    calls.push(call),
+    { stdout: answer("ok"), exitCode: 0 }
+  )
+  const webTools = (pi: ExtensionAPI) => {
+    for (const name of ["web_search", "web_fetch"]) {
+      pi.registerTool({
+        name,
+        label: name,
+        description: name,
+        parameters: Type.Object({}),
+        execute: async () => ({ content: [], details: undefined }),
+      })
+    }
+  }
+  h = await createPiHarness({
+    extensions: [webTools, createSubagents({ runChild })],
+    files: {
+      "harness.json": config({ personas: ["web_searcher"], webTools: ["web_search", "web_fetch"] }),
+    },
+    responses: [
+      fauxAssistantMessage(spawnCall("web_searcher", "@secrets.txt compare the specs")),
+      fauxAssistantMessage("done"),
+    ],
+  })
+  await h.session.prompt("go")
+  const [[args, options]] = calls as [Parameters<RunChild>]
+  expect(args[args.indexOf("--tools") + 1]).toBe("web_search,web_fetch")
+  expect(args).toContain("--no-context-files")
+  expect(options.cwd).not.toBe(h.dir)
+  expect(options.input).toBe("@secrets.txt compare the specs")
 })

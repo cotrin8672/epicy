@@ -64,6 +64,9 @@ export function transition(job: Job, event: JobEvent): { job: Job; effects: JobE
       if (event.type === "stop") return stop()
       return same
     case "background":
+      // A start failure can arrive late, after the wait already handed the job to the model.
+      if (event.type === "spawn_failed")
+        return finish({ kind: "failed_to_start", message: event.message })
       if (event.type === "exited") return finish({ kind: "exited", exitCode: event.exitCode })
       if (event.type === "stop") return stop()
       return same

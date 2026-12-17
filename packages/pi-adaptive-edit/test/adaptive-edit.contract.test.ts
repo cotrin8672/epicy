@@ -130,3 +130,23 @@ it("a partial read allows an edit but not a full overwrite", async () => {
   ])
   expect(note()).toBe("alpha\ngamma\n")
 })
+
+it("a change while the read runs leaves no version, so the next edit asks to read again", async () => {
+  // Loaded after adaptive-edit: rewrites the file after its pre-read hash, before the read runs.
+  const racingEditor = (pi: ExtensionAPI) =>
+    pi.on("tool_call", (event) => {
+      if (event.toolName === "read") writeFileSync(join(h.dir, "note.txt"), "alpha\nbeta changed\n")
+    })
+  h = await createPiHarness({
+    extensions: [adaptiveEdit, racingEditor],
+    files: { "harness.json": config, "note.txt": "alpha\nbeta\n" },
+    responses: [read, edit, done],
+  })
+  await h.session.prompt("go")
+  expect(results().at(-1)).toMatchObject({
+    tool: "edit",
+    isError: true,
+    text: expect.stringContaining("stale"),
+  })
+  expect(note()).toBe("alpha\nbeta changed\n")
+})

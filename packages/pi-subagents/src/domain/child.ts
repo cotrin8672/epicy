@@ -9,18 +9,22 @@ export type ChildOutput = {
   aborted: boolean
 }
 
+/** The positional prompt; the task itself is piped on stdin, which Pi puts in front of it. */
+export const CHILD_PROMPT = "Do the task above and report as instructed."
+
 /**
  * The child's command line: a fresh non-interactive `pi` in JSON mode with only the persona's tools
- * and instructions and no saved session. `--` keeps a task starting with "-" a prompt. The cwd is
- * passed to spawn, so the child loads the project's AGENTS.md by itself.
+ * and instructions and no saved session. The task is NOT an argument: Pi reads arguments starting
+ * with "@" as file attachments, so the caller pipes the task on stdin instead.
  */
 export function buildChildArgs(input: {
   entry: string
   tools: readonly string[]
   instructions: string
-  task: string
   model?: string | undefined
   thinking?: string | undefined
+  /** Skip AGENTS.md and other context files (web research must not see project instructions). */
+  noContextFiles?: boolean
 }): string[] {
   const args = [
     input.entry,
@@ -33,11 +37,12 @@ export function buildChildArgs(input: {
     "--append-system-prompt",
     input.instructions,
   ]
+  if (input.noContextFiles) args.push("--no-context-files")
   // --model accepts provider/id with an optional :thinking suffix (docs/cli.md).
   if (input.model)
     args.push("--model", input.thinking ? `${input.model}:${input.thinking}` : input.model)
   else if (input.thinking) args.push("--thinking", input.thinking)
-  args.push("--", input.task)
+  args.push("--", CHILD_PROMPT)
   return args
 }
 

@@ -69,6 +69,13 @@ describe("job transitions (plan ch.06 table)", () => {
       { kind: "failed_to_start", message: "bad cwd" },
       [],
     ],
+    [
+      "start failure after the job went to the background: finished, one notice",
+      [spawned, waited, { type: "spawn_failed", message: "late" }],
+      "finished",
+      { kind: "failed_to_start", message: "late" },
+      ["notify"],
+    ],
   ] as const)("%s", (_name, events, state, outcome, effects) => {
     const result = run(...events)
     expect(result.job.state).toBe(state)

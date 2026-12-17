@@ -4,6 +4,7 @@ import {
   type ExtensionAPI,
   type ExtensionContext,
   isReadToolResult,
+  isToolCallEventType,
   withFileMutationQueue,
 } from "@earendil-works/pi-coding-agent"
 import { loadConfig } from "@internal/config"
@@ -55,18 +56,32 @@ export default function adaptiveEdit(pi: ExtensionAPI) {
     }
   })
 
-  // Only top-level reads count: a read inside another tool (Code Mode) never grants a write.
-  pi.on("tool_result", async (event, ctx) => {
-    if (format === "native" || !isReadToolResult(event) || event.parentToolCallId || event.isError)
-      return
-    const real = await realpathOr(resolve(ctx.cwd, stripAt(String(event.input.path))))
+  // The version a read showed is only known for sure when the file was the same right before and
+  // right after the read; a change in between leaves no record, so the next edit asks to re-read.
+  const versionBeforeRead = new Map<string, string | undefined>()
+  const versionNow = async (path: string, cwd: string) => {
+    const real = await realpathOr(resolve(cwd, stripAt(path)))
     const bytes = await readFile(real).catch(() => undefined)
-    if (!bytes) return
+    return { real, hash: bytes && versionOf(bytes) }
+  }
+
+  // Only top-level reads count: a read inside another tool (Code Mode) never grants a write.
+  pi.on("tool_call", async (event, ctx) => {
+    if (format === "native" || !isToolCallEventType("read", event) || event.parentToolCallId) return
+    versionBeforeRead.set(event.toolCallId, (await versionNow(event.input.path, ctx.cwd)).hash)
+  })
+
+  pi.on("tool_result", async (event, ctx) => {
+    if (format === "native" || !isReadToolResult(event) || event.parentToolCallId) return
+    const before = versionBeforeRead.get(event.toolCallId)
+    versionBeforeRead.delete(event.toolCallId)
+    const { real, hash } = await versionNow(String(event.input.path), ctx.cwd)
+    if (event.isError || !hash || hash !== before) return
     const full =
       event.input.offset === undefined &&
       event.input.limit === undefined &&
       !event.details?.truncation?.truncated
-    reads.set(real, { hash: versionOf(bytes), full })
+    reads.set(real, { hash, full })
   })
 
   pi.registerCommand("edit-mode", {
@@ -161,7 +176,8 @@ export default function adaptiveEdit(pi: ExtensionAPI) {
             await mkdir(dirname(real), { recursive: true })
           }
           const bytes = encodeLike(params.content, decoded?.ok ? decoded : undefined)
-          await writeFile(real, bytes)
+          // "wx" refuses to create a file someone else created after our check.
+          await writeFile(real, bytes, existing ? {} : { flag: "wx" })
           reads.set(real, { hash: versionOf(bytes), full: true })
           emit(ctx, "ok")
           return { content: [{ type: "text", text: `Wrote ${params.path}.` }], details: undefined }

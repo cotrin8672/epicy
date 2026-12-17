@@ -1,6 +1,6 @@
 import * as fc from "fast-check"
 import { describe, expect, it } from "vitest"
-import { buildChildArgs, childStatus, parseChildOutput } from "../src/domain/child.ts"
+import { buildChildArgs, CHILD_PROMPT, childStatus, parseChildOutput } from "../src/domain/child.ts"
 import { FORBIDDEN_TOOLS, resolvePersona } from "../src/domain/personas.ts"
 
 const ALL = [
@@ -43,6 +43,12 @@ describe("resolvePersona (plan ch.11)", () => {
       "tool is active",
     ],
     ["explorer", enabled, ["bash", "write"], "tool is active"],
+    [
+      "web_searcher",
+      { personas: ["web_searcher"], webTools: ["read", "web_fetch"] },
+      ALL,
+      "must not include local tools (read)",
+    ],
   ])("%s is refused (%o)", (agent, config, parent, reason) => {
     expect(resolvePersona(agent, config, parent)).toEqual({
       ok: false,
@@ -74,7 +80,6 @@ describe("buildChildArgs", () => {
     entry: "/pi/cli.js",
     tools: ["read", "grep"],
     instructions: "Be an explorer.",
-    task: "find the parser",
   }
   const head = [
     "/pi/cli.js",
@@ -87,14 +92,15 @@ describe("buildChildArgs", () => {
     "--append-system-prompt",
     "Be an explorer.",
   ]
+  const tail = ["--", CHILD_PROMPT]
   it.each([
-    [{}, ["--", "find the parser"]],
-    [{ model: "p/m" }, ["--model", "p/m", "--", "find the parser"]],
-    [{ model: "p/m", thinking: "high" }, ["--model", "p/m:high", "--", "find the parser"]],
-    [{ thinking: "low" }, ["--thinking", "low", "--", "find the parser"]],
-    [{ task: "-rf everything" }, ["--", "-rf everything"]],
-  ])("%o", (over, tail) => {
-    expect(buildChildArgs({ ...base, ...over })).toEqual([...head, ...tail])
+    [{}, tail],
+    [{ model: "p/m" }, ["--model", "p/m", ...tail]],
+    [{ model: "p/m", thinking: "high" }, ["--model", "p/m:high", ...tail]],
+    [{ thinking: "low" }, ["--thinking", "low", ...tail]],
+    [{ noContextFiles: true }, ["--no-context-files", ...tail]],
+  ])("%o", (over, expected) => {
+    expect(buildChildArgs({ ...base, ...over })).toEqual([...head, ...expected])
   })
 })
 
