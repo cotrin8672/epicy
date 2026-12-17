@@ -1,0 +1,44 @@
+{
+  "name": "@epicy/pi-subagents",
+  "version": "0.1.0",
+  "description": "spawn_subagent for Pi: read-only explorer, reviewer and web_searcher personas in a separate Pi process",
+  "keywords": [
+    "pi-package"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cotrin8672/epicy.git",
+    "directory": "packages/pi-subagents"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsdown"
+  },
+  "dependencies": {
+    "p-limit": "7.3.3"
+  },
+  "devDependencies": {
+    "@internal/config": "workspace:*",
+    "@internal/contracts": "workspace:*",
+    "@internal/testing": "workspace:*"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "typebox": "*"
+  },
+  "pi": {
+    "extensions": [
+      "./dist/index.js"
+    ]
+  }
+}

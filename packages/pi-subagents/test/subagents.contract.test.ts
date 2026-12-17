@@ -1,0 +1,120 @@
+import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/compat"
+import { createPiHarness, type PiHarness } from "@internal/testing"
+import { afterEach, expect, it } from "vitest"
+import type { RunChild } from "../src/adapters/child.ts"
+import subagents, { createSubagents } from "../src/index.ts"
+
+let h: PiHarness
+afterEach(async () => {
+  expect(h.errors).toEqual([])
+  await h.dispose()
+})
+
+// The harness temp dir is also the Pi agent dir, so this is the user-level harness.json.
+const config = (over: object = {}) =>
+  JSON.stringify({ plugins: { subagents: { personas: ["explorer", "reviewer"], ...over } } })
+const answer = (text: string) =>
+  `{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":${JSON.stringify(text)}}],"stopReason":"stop"}}`
+const spawnCall = (agent: string, task: string, id?: string) =>
+  fauxToolCall("spawn_subagent", { agent, task }, id ? { id } : {})
+const results = () =>
+  h.session.sessionManager
+    .getBranch()
+    .flatMap((e) => (e.type === "message" && e.message.role === "toolResult" ? [e.message] : []))
+    .map((m) => ({
+      isError: m.isError,
+      text: m.content.map((c) => (c.type === "text" ? c.text : "")).join(""),
+    }))
+
+it("returns the child's report; the child gets only the persona's tools, the cwd and the no-recursion flag", async () => {
+  const calls: Parameters<RunChild>[] = []
+  const runChild: RunChild = async (...call) => (
+    calls.push(call),
+    { stdout: answer("summary: the parser is in src/parse.ts"), exitCode: 0 }
+  )
+  h = await createPiHarness({
+    extensions: [createSubagents({ runChild })],
+    files: { "harness.json": config() },
+    responses: [
+      fauxAssistantMessage(spawnCall("explorer", "find the parser")),
+      fauxAssistantMessage("done"),
+    ],
+  })
+  await h.session.prompt("go")
+
+  expect(results()).toEqual([
+    {
+      isError: false,
+      text: expect.stringMatching(
+        /^explorer: completed \(1 requests, \d+ ms\)\n\nsummary: the parser is in src\/parse\.ts$/,
+      ),
+    },
+  ])
+  const [[args, options]] = calls as [Parameters<RunChild>]
+  // The harness session has read, bash, edit, write active; the explorer only gets read.
+  expect(args.slice(1, 7)).toEqual(["--mode", "json", "-p", "--no-session", "--tools", "read"])
+  expect(args.slice(-2)).toEqual(["--", "find the parser"])
+  expect(args[args.indexOf("--model") + 1]).toMatch(/^faux\//)
+  expect(options).toMatchObject({ cwd: h.dir, env: { EPICY_SUBAGENT: "1" } })
+})
+
+it("runs at most `parallel` children at once (3 calls, parallel 2)", async () => {
+  let active = 0
+  let peak = 0
+  const runChild: RunChild = async () => {
+    peak = Math.max(peak, ++active)
+    for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve))
+    active--
+    return { stdout: answer("ok"), exitCode: 0 }
+  }
+  h = await createPiHarness({
+    extensions: [createSubagents({ runChild })],
+    files: { "harness.json": config({ parallel: 2 }) },
+    responses: [
+      fauxAssistantMessage([
+        spawnCall("explorer", "a", "c1"),
+        spawnCall("explorer", "b", "c2"),
+        spawnCall("reviewer", "c", "c3"),
+      ]),
+      fauxAssistantMessage("done"),
+    ],
+  })
+  await h.session.prompt("go")
+  expect(results()).toHaveLength(3)
+  expect(results().every((r) => r.text.includes(": completed"))).toBe(true)
+  expect(peak).toBe(2)
+})
+
+it("refuses a persona that is not enabled without starting a child, and reports a silent child as failed", async () => {
+  let started = 0
+  const runChild: RunChild = async () => (started++, { stdout: "", exitCode: 1 })
+  h = await createPiHarness({
+    extensions: [createSubagents({ runChild })],
+    files: { "harness.json": config({ personas: ["reviewer"] }) },
+    responses: [
+      fauxAssistantMessage(spawnCall("explorer", "x")),
+      fauxAssistantMessage(spawnCall("reviewer", "y")),
+      fauxAssistantMessage("done"),
+    ],
+  })
+  await h.session.prompt("go")
+  expect(results()).toEqual([
+    { isError: true, text: expect.stringContaining("not listed in plugins.subagents.personas") },
+    { isError: false, text: expect.stringMatching(/^reviewer: failed .*\n\n\(no answer\)$/) },
+  ])
+  expect(started).toBe(1)
+})
+
+it("registers nothing inside a subagent (EPICY_SUBAGENT=1)", async () => {
+  process.env.EPICY_SUBAGENT = "1"
+  try {
+    h = await createPiHarness({
+      extensions: [subagents],
+      files: { "harness.json": config() },
+      responses: [fauxAssistantMessage("done")],
+    })
+    expect(h.session.getActiveToolNames()).not.toContain("spawn_subagent")
+  } finally {
+    delete process.env.EPICY_SUBAGENT
+  }
+})

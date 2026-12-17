@@ -1,0 +1,135 @@
+import * as fc from "fast-check"
+import { describe, expect, it } from "vitest"
+import { buildChildArgs, childStatus, parseChildOutput } from "../src/domain/child.ts"
+import { FORBIDDEN_TOOLS, resolvePersona } from "../src/domain/personas.ts"
+
+const ALL = [
+  "read",
+  "grep",
+  "find",
+  "ls",
+  "search",
+  "bash",
+  "powershell",
+  "write",
+  "edit",
+  "spawn_subagent",
+  "web_fetch",
+]
+const enabled = { personas: ["explorer", "reviewer", "web_searcher"], webTools: ["web_fetch"] }
+
+describe("resolvePersona (plan ch.11)", () => {
+  it.each([
+    ["explorer", ["read", "grep", "bash"], ["read", "grep"]],
+    ["explorer", ["read", "search"], ["read", "search"]],
+    ["reviewer", ["read", "ls", "bash", "write"], ["read", "ls"]],
+    ["web_searcher", ["read", "web_fetch"], ["web_fetch"]],
+  ])("%s with parent tools %o gets %o", (agent, parent, expected) => {
+    expect(resolvePersona(agent, enabled, parent)).toMatchObject({ ok: true, tools: expected })
+  })
+
+  it.each([
+    ["planner", enabled, ALL, "unknown persona"],
+    ["explorer", { personas: ["reviewer"] }, ALL, "not listed in plugins.subagents.personas"],
+    ["web_searcher", { personas: ["web_searcher"] }, ["read"], "no web_fetch"],
+    [
+      "web_searcher",
+      { personas: ["web_searcher"], webTools: ["bash"] },
+      ["bash"],
+      "tool is active",
+    ],
+    ["explorer", enabled, ["bash", "write"], "tool is active"],
+  ])("%s is refused (%o)", (agent, config, parent, reason) => {
+    expect(resolvePersona(agent, config, parent)).toEqual({
+      ok: false,
+      reason: expect.stringContaining(reason),
+    })
+  })
+
+  it("only ever narrows the parent's tools and never grants a forbidden one", () => {
+    const tools = fc.uniqueArray(fc.constantFrom(...ALL), { maxLength: 8 })
+    fc.assert(
+      fc.property(
+        fc.constantFrom("explorer", "reviewer", "web_searcher"),
+        tools,
+        tools,
+        (name, parent, webTools) => {
+          const resolved = resolvePersona(name, { personas: [name], webTools }, parent)
+          const granted = resolved.ok ? resolved.tools : []
+          expect(
+            granted.every((tool) => parent.includes(tool) && !FORBIDDEN_TOOLS.includes(tool)),
+          ).toBe(true)
+        },
+      ),
+    )
+  })
+})
+
+describe("buildChildArgs", () => {
+  const base = {
+    entry: "/pi/cli.js",
+    tools: ["read", "grep"],
+    instructions: "Be an explorer.",
+    task: "find the parser",
+  }
+  const head = [
+    "/pi/cli.js",
+    "--mode",
+    "json",
+    "-p",
+    "--no-session",
+    "--tools",
+    "read,grep",
+    "--append-system-prompt",
+    "Be an explorer.",
+  ]
+  it.each([
+    [{}, ["--", "find the parser"]],
+    [{ model: "p/m" }, ["--model", "p/m", "--", "find the parser"]],
+    [{ model: "p/m", thinking: "high" }, ["--model", "p/m:high", "--", "find the parser"]],
+    [{ thinking: "low" }, ["--thinking", "low", "--", "find the parser"]],
+    [{ task: "-rf everything" }, ["--", "-rf everything"]],
+  ])("%o", (over, tail) => {
+    expect(buildChildArgs({ ...base, ...over })).toEqual([...head, ...tail])
+  })
+})
+
+// A `pi --mode json` stream as docs/json.md describes it: a tool-call turn, then the answer.
+const stream = [
+  '{"type":"session","version":3,"id":"s1","cwd":"/w"}',
+  '{"type":"message_end","message":{"role":"user","content":"explore"}}',
+  '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"look"}}',
+  '{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"looking"},{"type":"toolCall","id":"c1","name":"read","arguments":{}}],"stopReason":"toolUse"}}',
+  '{"type":"message_end","message":{"role":"assistant","content":[{"type":"thinking","thinking":"hm"},{"type":"text","text":"status: completed"}],"stopReason":"stop"}}',
+  '{"type":"agent_settled","aborted":false}',
+].join("\n")
+
+describe("parseChildOutput / childStatus", () => {
+  it("takes the last answer and counts the model requests", () => {
+    expect(parseChildOutput(stream)).toEqual({
+      text: "status: completed",
+      requests: 2,
+      stopReason: "stop",
+      aborted: false,
+    })
+    expect(parseChildOutput(stream.replaceAll("\n", "\r\n")).requests).toBe(2)
+  })
+  it("ignores noise and empty output", () => {
+    expect(parseChildOutput("{nope\nplain text\n")).toEqual({
+      text: "",
+      requests: 0,
+      stopReason: undefined,
+      aborted: false,
+    })
+  })
+  it.each([
+    [{ text: "ok", stopReason: "stop", aborted: false }, 0, false, "completed"],
+    [{ text: "ok", stopReason: "stop", aborted: false }, 2, false, "partial"],
+    [{ text: "ok", stopReason: "length", aborted: false }, 0, false, "partial"],
+    [{ text: "", stopReason: undefined, aborted: false }, 0, false, "failed"],
+    [{ text: "ok", stopReason: "stop", aborted: false }, 0, true, "cancelled"],
+    [{ text: "ok", stopReason: "stop", aborted: true }, 0, false, "cancelled"],
+  ] as const)("%o exit %i cancelled %s => %s", (output, exitCode, cancelled, expected) => {
+    expect(childStatus({ ...output, requests: 1 }, { exitCode, cancelled })).toBe(expected)
+  })
+})
