@@ -108,3 +108,24 @@ export async function createPiHarness({
 }
 
 export type PiHarness = Awaited<ReturnType<typeof createPiHarness>>
+
+// Fields that differ between two runs for reasons unrelated to any extension.
+const VOLATILE = new Set(["timestamp", "id", "responseId", "usage", "durationMs", "api"])
+
+/**
+ * The model input of a harness with run-specific noise removed (temp dir, ids, timings), so two
+ * runs can be compared to prove an extension does not change what the model receives.
+ */
+export function comparableContexts(h: PiHarness): unknown {
+  const strip = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(strip)
+    if (typeof value === "string") return value.replaceAll(h.dir.replaceAll("\\", "/"), "<dir>")
+    if (value === null || typeof value !== "object") return value
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([key]) => !VOLATILE.has(key))
+        .map(([key, item]) => [key, strip(item)]),
+    )
+  }
+  return strip(h.contexts)
+}

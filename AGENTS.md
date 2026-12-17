@@ -50,7 +50,7 @@ The design plan lives in `docs/plan/` (Japanese). Read the chapter for the packa
 pnpm install
 pnpm check            # fmt:check + lint + typecheck + test (run before every commit)
 pnpm exec vitest run --project pi-meter
-pnpm build && pnpm check:pack
+pnpm -r run build && pnpm check:pack
 pnpm change           # record a change intent for released packages
 ```
 

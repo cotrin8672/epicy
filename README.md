@@ -5,9 +5,11 @@
 <p align="center">Small, independent extensions for the <a href="https://pi.dev">Pi coding agent</a>.<br>
 Install only the ones you need — like gears in an epicyclic train, each turns on its own.</p>
 
-| Package                              | What it does                                           |
-| ------------------------------------ | ------------------------------------------------------ |
-| [@epicy/pi-meter](packages/pi-meter) | Shows the model its context use, turn and elapsed time |
+| Package                                      | What it does                                                 |
+| -------------------------------------------- | ------------------------------------------------------------ |
+| [@epicy/pi-meter](packages/pi-meter)         | Shows the model its context use, turn and elapsed time       |
+| [@epicy/pi-telemetry](packages/pi-telemetry) | Local, anonymous usage records (tool time, outcomes, tokens) |
+| [@epicy/pi-guard](packages/pi-guard)         | Allows, asks or denies tool calls, nested calls included     |
 
 ```sh
 pi install npm:@epicy/pi-meter
@@ -25,7 +27,7 @@ Node.js 26 and pnpm 12 (`mise install` picks both up from `mise.toml`).
 pnpm install
 pnpm check                              # format, lint, typecheck, tests
 pnpm exec vitest run --project pi-meter # one package
-pnpm build && pnpm check:pack           # build and verify the npm tarballs
+pnpm -r run build && pnpm check:pack    # build and verify the npm tarballs
 ```
 
 Contract tests run a real Pi session against a scripted model (`libs/testing`), so they are

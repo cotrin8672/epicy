@@ -21,12 +21,12 @@ jobs:
         with:
           persist-credentials: false
       # Same versions as mise.toml (mise-action needs unzip, which Windows runners lack).
+      - uses: pnpm/action-setup@v4 # version from package.json "packageManager"
       - uses: actions/setup-node@v5
         with:
           node-version: 26.15.0
-      - uses: pnpm/action-setup@v4
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
       - run: pnpm typecheck:reference
-      - run: pnpm build
+      - run: pnpm -r run build
       - run: pnpm check:pack

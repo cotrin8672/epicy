@@ -1,0 +1,82 @@
+import { readdir, readFile } from "node:fs/promises"
+import { join } from "node:path"
+import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/compat"
+import type { ExtensionFactory } from "@earendil-works/pi-coding-agent"
+import { comparableContexts, createPiHarness, type PiHarness } from "@internal/testing"
+import { afterEach, expect, it, vi } from "vitest"
+import type { TelemetryRecord } from "../src/domain/records.ts"
+import telemetry from "../src/index.ts"
+import { telemetryDir } from "../src/store.ts"
+
+const SECRET = "s3cr3t-value-9f2a"
+const harnesses: PiHarness[] = []
+afterEach(async () => {
+  for (const h of harnesses.splice(0)) {
+    expect(h.errors).toEqual([])
+    await h.dispose()
+  }
+})
+
+async function run(extensions: ExtensionFactory[]): Promise<PiHarness> {
+  const h = await createPiHarness({
+    extensions,
+    files: { "a.txt": "hello" },
+    responses: [
+      fauxAssistantMessage(fauxToolCall("read", { path: "a.txt" }, { id: "c1" })),
+      fauxAssistantMessage("done"),
+    ],
+  })
+  harnesses.push(h)
+  await h.session.prompt(`read a.txt. the secret is ${SECRET}`)
+  return h
+}
+
+async function readRecords(
+  h: PiHarness,
+): Promise<{ name: string; raw: string; records: TelemetryRecord[] }> {
+  const dir = telemetryDir(h.dir)
+  return vi.waitFor(async () => {
+    const [name] = await readdir(dir)
+    if (name === undefined) throw new Error("no telemetry file yet")
+    const raw = await readFile(join(dir, name), "utf8")
+    const lines = raw.split("\n").filter(Boolean)
+    if (lines.length !== 3) throw new Error(`expected 3 lines, got ${lines.length}`)
+    return { name, raw, records: lines.map((line) => JSON.parse(line) as TelemetryRecord) }
+  })
+}
+
+it("writes one line per tool call and per model response, without prompt, path or content", async () => {
+  const h = await run([telemetry])
+  const { name, raw, records } = await readRecords(h)
+
+  expect(records.filter((r) => r.kind === "tool")).toEqual([
+    expect.objectContaining({
+      kind: "tool",
+      turn: 1,
+      tool: "read",
+      origin: "direct",
+      outcome: "ok",
+    }),
+  ])
+  expect(records.filter((r) => r.kind === "usage").map((r) => r.turn)).toEqual([1, 2])
+  expect(new Set(records.map((r) => r.anonId)).size).toBe(1)
+  expect(name).toBe(`${records[0]?.anonId}.jsonl`)
+  for (const leak of [SECRET, "a.txt", "hello"]) expect(raw).not.toContain(leak)
+})
+
+it("does not change what the model receives", async () => {
+  const without = await run([])
+  const withTelemetry = await run([telemetry])
+  expect(withTelemetry.contexts).toHaveLength(2)
+  expect(comparableContexts(withTelemetry)).toEqual(comparableContexts(without))
+})
+
+it("/hstats needs no model request and /hstats clear deletes this session's file", async () => {
+  const h = await run([telemetry])
+  await readRecords(h)
+  await h.session.prompt("/hstats")
+  expect(h.contexts).toHaveLength(2)
+
+  await h.session.prompt("/hstats clear")
+  expect(await readdir(telemetryDir(h.dir))).toEqual([])
+})

@@ -1,0 +1,59 @@
+import { existsSync } from "node:fs"
+import { join } from "node:path"
+import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/compat"
+import { createPiHarness, type PiHarness } from "@internal/testing"
+import { afterEach, expect, it } from "vitest"
+import guard from "../src/index.ts"
+
+let h: PiHarness
+afterEach(async () => {
+  expect(h.errors).toEqual([])
+  await h.dispose()
+})
+
+// The harness uses its temp dir as the Pi agent dir, so this is the user-level harness.json.
+const config = (mode: string) =>
+  JSON.stringify({ plugins: { guard: { enabled: true, mode, nonInteractive: "denyOnAsk" } } })
+
+const toolResults = () =>
+  h.session.sessionManager
+    .getBranch()
+    .flatMap((e) => (e.type === "message" && e.message.role === "toolResult" ? [e.message] : []))
+
+it("restricted: blocks a write to .env before it happens, allows a read inside cwd", async () => {
+  h = await createPiHarness({
+    extensions: [guard],
+    files: { "a.txt": "hello", "harness.json": config("restricted") },
+    responses: [
+      fauxAssistantMessage(fauxToolCall("read", { path: "a.txt" })),
+      fauxAssistantMessage(fauxToolCall("write", { path: ".env", content: "TOKEN=1" })),
+      fauxAssistantMessage("done"),
+    ],
+  })
+  await h.session.prompt("go")
+
+  expect(toolResults()).toMatchObject([
+    { toolName: "read", isError: false },
+    {
+      toolName: "write",
+      isError: true,
+      content: [{ type: "text", text: expect.stringContaining("pi-guard: sensitive path") }],
+    },
+  ])
+  expect(existsSync(join(h.dir, ".env"))).toBe(false)
+})
+
+it("trusted without a UI: an ask becomes a deny (destructive bash never runs)", async () => {
+  h = await createPiHarness({
+    extensions: [guard],
+    files: { "keep/me.txt": "x", "harness.json": config("trusted") },
+    responses: [
+      fauxAssistantMessage(fauxToolCall("bash", { command: "rm -rf keep" })),
+      fauxAssistantMessage("done"),
+    ],
+  })
+  await h.session.prompt("go")
+
+  expect(toolResults()).toMatchObject([{ toolName: "bash", isError: true }])
+  expect(existsSync(join(h.dir, "keep", "me.txt"))).toBe(true)
+})
