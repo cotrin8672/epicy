@@ -1,6 +1,7 @@
 /** Pure text helpers for shell output: ANSI stripping, CR progress collapsing, a byte-bounded log. */
 
-// CSI sequences, OSC sequences, and two-byte escapes.
+// CSI sequences, OSC sequences, and two-byte escapes. Matching control characters is the point here.
+// oxlint-disable-next-line no-control-regex
 const ANSI_PATTERN =
   /\u001b\[[0-?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)|\u001b[@-Z\\-_]/g
 
