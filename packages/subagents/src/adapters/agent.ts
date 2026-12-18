@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import {
   Agent,
   type AgentMessage,
@@ -32,6 +33,8 @@ export type AgentRunResult = {
   stopReason: string | undefined
   tokens: ChildTokens
   startupMs: number | null
+  /** The provider error text when a request failed: shown to the parent, never recorded. */
+  errorMessage?: string | undefined
   outcome: ChildOutcome
   elapsedMs?: number
 }
@@ -76,6 +79,9 @@ export async function runAgentChild(input: AgentRunInput): Promise<AgentRunResul
   }
   const tools = childTools(ctx, input.toolNames)
   const agent = new Agent({
+    // A child is its own conversation. Some providers cannot route a request without a session id
+    // (OpenCode answers 400 MissingSessionID), and others key prompt caches on it.
+    sessionId: `${ctx.sessionManager.getSessionId()}-sub-${randomUUID().slice(0, 8)}`,
     initialState: {
       model,
       thinkingLevel: input.thinkingLevel,
@@ -125,6 +131,7 @@ export async function runAgentChild(input: AgentRunInput): Promise<AgentRunResul
       role: "assistant"
       content: unknown
       stopReason?: string
+      errorMessage?: string
       usage?: {
         input?: unknown
         output?: unknown
@@ -141,7 +148,10 @@ export async function runAgentChild(input: AgentRunInput): Promise<AgentRunResul
       result.stopReason = typeof message.stopReason === "string" ? message.stopReason : undefined
       result.tokens = addTokens(result.tokens, message.usage)
     }
-    if (message.stopReason === "error") errorHit = true
+    if (message.stopReason === "error") {
+      errorHit = true
+      if (typeof message.errorMessage === "string") result.errorMessage = message.errorMessage
+    }
     const hasToolCall =
       Array.isArray(message.content) &&
       message.content.some((block: { type?: unknown }) => block?.type === "toolCall")
@@ -153,8 +163,9 @@ export async function runAgentChild(input: AgentRunInput): Promise<AgentRunResul
 
   try {
     await agent.prompt(input.task)
-  } catch {
+  } catch (error) {
     errorHit = true
+    result.errorMessage ??= error instanceof Error ? error.message : String(error)
   } finally {
     clearTimeout(timer)
     input.parentStop.removeEventListener("abort", abort)

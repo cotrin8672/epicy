@@ -207,7 +207,10 @@ export default function subagents(pi: ExtensionAPI) {
           tokens,
         }
         pi.events.emit("harness.v1.child", event)
-        const answer = text.trim() ? truncateAnswer(text) : "(no answer)"
+        const reason = run?.errorMessage?.slice(0, 500)
+        const answer = text.trim()
+          ? truncateAnswer(text)
+          : `(no answer)${reason ? `\nerror: ${reason}` : ""}`
         const header = `${params.agent}: ${outcome} (${requests} requests, ${elapsedMs} ms)`
         return {
           content: [{ type: "text", text: `${header}\n\n${answer}` }],
@@ -218,6 +221,7 @@ export default function subagents(pi: ExtensionAPI) {
             model: `${model.provider}/${model.id}`,
             startupMs: startupMs ?? null,
             tokens,
+            ...(reason ? { errorMessage: reason } : {}),
           },
         }
       },

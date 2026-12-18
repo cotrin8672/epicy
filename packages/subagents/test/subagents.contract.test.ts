@@ -243,3 +243,48 @@ it("offers web_searcher by default once search and fetch tools exist", async () 
   await h.session.prompt("go")
   expect(results()[0]?.text).toContain("web_searcher: completed")
 })
+
+// A provider that cannot route a request without a session id (OpenCode: 400 MissingSessionID).
+type Options = { sessionId?: string } | undefined
+const needsSessionId = (answer: string, seen?: (id: string | undefined) => void) =>
+  ((_context: unknown, options: Options) => {
+    seen?.(options?.sessionId)
+    return options?.sessionId
+      ? fauxAssistantMessage(answer)
+      : fauxAssistantMessage([], {
+          stopReason: "error",
+          errorMessage: '400: {"type":"MissingSessionID"}',
+        })
+  }) as never
+
+it("sends the child's own session id, so providers that route by session accept it", async () => {
+  const seen: (string | undefined)[] = []
+  h = await createPiHarness({
+    extensions: [subagents],
+    files: { ...pluginConfig(config()) },
+    responses: [
+      fauxAssistantMessage(spawnCall("explorer", "look")),
+      needsSessionId("summary: ok", (id) => seen.push(id)),
+      fauxAssistantMessage("done"),
+    ],
+  })
+  await h.session.prompt("go")
+  expect(results()[0]?.text).toContain("explorer: completed")
+  const parent = h.session.sessionManager.getSessionId()
+  expect(seen[0]).toMatch(new RegExp(`^${parent}-sub-[0-9a-f]{8}$`))
+})
+
+it("shows the provider's error instead of a bare failure", async () => {
+  h = await createPiHarness({
+    extensions: [subagents],
+    files: { ...pluginConfig(config()) },
+    responses: [
+      fauxAssistantMessage(spawnCall("explorer", "look")),
+      fauxAssistantMessage([], { stopReason: "error", errorMessage: "400: model not routable" }),
+      fauxAssistantMessage("done"),
+    ],
+  })
+  await h.session.prompt("go")
+  expect(results()[0]?.text).toMatch(/^explorer: failed/)
+  expect(results()[0]?.text).toContain("error: 400: model not routable")
+})
