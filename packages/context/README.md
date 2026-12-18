@@ -12,12 +12,12 @@ pi install npm:@epicy/context
 At the end of every turn (W = context window, R = reserve tokens, U = tokens used, G = recent
 growth per turn, S = tokens old tool results could free):
 
-| Condition                                             | Decision                                        |
-| ----------------------------------------------------- | ----------------------------------------------- |
-| window or usage unknown, compaction off or running    | none                                            |
-| U ≥ W − R                                             | left to Pi's compaction                         |
-| threshold more than ~3 turns away (H > min(3G, 0.2T)) | none                                            |
-| S < max(2G, 0.05T)                                    | insufficient                                    |
+| Condition                                             | Decision                                         |
+| ----------------------------------------------------- | ------------------------------------------------ |
+| window or usage unknown, compaction off or running    | none                                             |
+| U ≥ W − R                                             | left to Pi's compaction                          |
+| threshold more than ~3 turns away (H > min(3G, 0.2T)) | none                                             |
+| S < max(2G, 0.05T)                                    | insufficient                                     |
 | otherwise                                             | candidate (`shadow`: record only; `apply`: mask) |
 
 - Token sizes use Pi's own `estimateTokens`, including images and the actual stub size; the gap to

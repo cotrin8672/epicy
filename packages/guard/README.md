@@ -9,15 +9,15 @@ extensions) — and allows, asks or denies it by capability.
 pi install npm:@epicy/guard
 ```
 
-| Capability | Tools | trusted | restricted |
-| ---------- | ----- | ------- | ---------- |
-| `filesystem.read` | `read`, `grep`, `find`, `ls`, `search` | allow inside roots | allow inside roots |
-| `filesystem.write` | `write`, `edit`, `apply_patch` | allow inside roots | allow inside roots |
-| `shell.execute` | `bash`, `powershell` | allow, ask if destructive | deny |
-| `network.search` | `web_search`, approved Exa MCP search | allow | only configured `web.searchHosts` |
-| `network.fetch` | `web_fetch`, `web_find`, MCP fetch/crawl | allow public HTTPS | only configured `web.fetchHosts` |
-| `agent.spawn` | `spawn_subagent` | allow (never nested) | allow (never nested) |
-| unknown | any other tool | ask | deny |
+| Capability         | Tools                                    | trusted                   | restricted                        |
+| ------------------ | ---------------------------------------- | ------------------------- | --------------------------------- |
+| `filesystem.read`  | `read`, `grep`, `find`, `ls`, `search`   | allow inside roots        | allow inside roots                |
+| `filesystem.write` | `write`, `edit`, `apply_patch`           | allow inside roots        | allow inside roots                |
+| `shell.execute`    | `bash`, `powershell`                     | allow, ask if destructive | deny                              |
+| `network.search`   | `web_search`, approved Exa MCP search    | allow                     | only configured `web.searchHosts` |
+| `network.fetch`    | `web_fetch`, `web_find`, MCP fetch/crawl | allow public HTTPS        | only configured `web.fetchHosts`  |
+| `agent.spawn`      | `spawn_subagent`                         | allow (never nested)      | allow (never nested)              |
+| unknown            | any other tool                           | ask                       | deny                              |
 
 - `.env*`, `.ssh/`, `.git/`, `*.pem`, `*.key`, `id_rsa*` are sensitive: ask in trusted, deny in
   restricted. Paths outside the roots ask/deny the same way.

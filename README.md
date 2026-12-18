@@ -5,16 +5,16 @@
 <p align="center">Small, independent extensions for the <a href="https://pi.dev">Pi coding agent</a>.<br>
 Install only the ones you need — like gears in an epicyclic train, each turns on its own.</p>
 
-| Package                                        | npm                                                                                                             | What it does                                                 |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| [@epicy/meter](packages/meter)                 | [![npm](https://img.shields.io/npm/v/@epicy/meter)](https://www.npmjs.com/package/@epicy/meter)                 | Context %, elapsed, turns, running agents and jobs            |
-| [@epicy/shell](packages/shell)                 | [![npm](https://img.shields.io/npm/v/@epicy/shell)](https://www.npmjs.com/package/@epicy/shell)                 | One `bash` tool; long builds continue as background jobs     |
-| [@epicy/guard](packages/guard)                 | [![npm](https://img.shields.io/npm/v/@epicy/guard)](https://www.npmjs.com/package/@epicy/guard)                 | Capability, path and web rules for direct and nested tools   |
-| [@epicy/search](packages/search)               | [![npm](https://img.shields.io/npm/v/@epicy/search)](https://www.npmjs.com/package/@epicy/search)               | ripgrep search that spreads matches across files             |
-| [@epicy/adaptive-edit](packages/adaptive-edit) | [![npm](https://img.shields.io/npm/v/@epicy/adaptive-edit)](https://www.npmjs.com/package/@epicy/adaptive-edit) | Edit format per model; no edits on top of unseen changes     |
-| [@epicy/subagents](packages/subagents)         | [![npm](https://img.shields.io/npm/v/@epicy/subagents)](https://www.npmjs.com/package/@epicy/subagents)         | In-process explorer / reviewer / web_searcher subagents      |
-| [@epicy/web](packages/web)                     | [![npm](https://img.shields.io/npm/v/@epicy/web)](https://www.npmjs.com/package/@epicy/web)                     | Exa `web_search`, safe `web_fetch` and `web_find` with refs   |
-| [@epicy/context](packages/context)             | [![npm](https://img.shields.io/npm/v/@epicy/context)](https://www.npmjs.com/package/@epicy/context)             | Predicts compaction and can mask old tool results (opt-in)   |
+| Package                                        | npm                                                                                                             | What it does                                                                  |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| [@epicy/meter](packages/meter)                 | [![npm](https://img.shields.io/npm/v/@epicy/meter)](https://www.npmjs.com/package/@epicy/meter)                 | Context %, elapsed, turns, running agents and jobs                            |
+| [@epicy/shell](packages/shell)                 | [![npm](https://img.shields.io/npm/v/@epicy/shell)](https://www.npmjs.com/package/@epicy/shell)                 | One `bash` tool; long builds continue as background jobs                      |
+| [@epicy/guard](packages/guard)                 | [![npm](https://img.shields.io/npm/v/@epicy/guard)](https://www.npmjs.com/package/@epicy/guard)                 | Capability, path and web rules for direct and nested tools                    |
+| [@epicy/search](packages/search)               | [![npm](https://img.shields.io/npm/v/@epicy/search)](https://www.npmjs.com/package/@epicy/search)               | ripgrep search that spreads matches across files                              |
+| [@epicy/adaptive-edit](packages/adaptive-edit) | [![npm](https://img.shields.io/npm/v/@epicy/adaptive-edit)](https://www.npmjs.com/package/@epicy/adaptive-edit) | Edit format per model; no edits on top of unseen changes                      |
+| [@epicy/subagents](packages/subagents)         | [![npm](https://img.shields.io/npm/v/@epicy/subagents)](https://www.npmjs.com/package/@epicy/subagents)         | In-process explorer / reviewer / web_searcher subagents                       |
+| [@epicy/web](packages/web)                     | [![npm](https://img.shields.io/npm/v/@epicy/web)](https://www.npmjs.com/package/@epicy/web)                     | Exa `web_search`, safe `web_fetch` and `web_find` with refs                   |
+| [@epicy/context](packages/context)             | [![npm](https://img.shields.io/npm/v/@epicy/context)](https://www.npmjs.com/package/@epicy/context)             | Predicts compaction and can mask old tool results (opt-in)                    |
 | [@epicy/telemetry](packages/telemetry)         | [![npm](https://img.shields.io/npm/v/@epicy/telemetry)](https://www.npmjs.com/package/@epicy/telemetry)         | Local, anonymous metrics for tools, tokens, guard, web, context and subagents |
 
 ## Install

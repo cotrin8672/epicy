@@ -10,11 +10,11 @@ task — so exploration and research do not fill the parent's context.
 pi install npm:@epicy/subagents
 ```
 
-| Persona        | Tools                                              | Reports              |
-| -------------- | -------------------------------------------------- | -------------------- |
-| `explorer`     | `read`, `grep`, `find`, `ls` (+ `search`)          | files and symbols    |
-| `reviewer`     | the same, read-only                                | file, line, severity |
-| `web_searcher` | web search + fetch tools (e.g. `web_search`, `web_fetch`) | URL, version, date |
+| Persona        | Tools                                                     | Reports              |
+| -------------- | --------------------------------------------------------- | -------------------- |
+| `explorer`     | `read`, `grep`, `find`, `ls` (+ `search`)                 | files and symbols    |
+| `reviewer`     | the same, read-only                                       | file, line, severity |
+| `web_searcher` | web search + fetch tools (e.g. `web_search`, `web_fetch`) | URL, version, date   |
 
 - The child runs on Pi's Agent Core with the parent's model, auth and tool pipeline
   (`ctx.executeTool()`), so Guard, validation and caches apply to every child tool call.
