@@ -20,11 +20,13 @@ pi install npm:@epicy/web
   never forwarded. Pages are framed as untrusted data in the tool result.
 - Limits: 2 MiB fetched, 10 s timeout, 5 redirects, 10 min search cache TTL, response length
   `short` / `medium` / `long` (1k / 3k / 6k tokens). `/web clear` drops caches and refs.
-- Off by default. Only `~/.pi/agent/harness.json` can turn it on. Never replaces an existing
+- Off by default. Only `~/.pi/agent/epicy/web.json` can turn it on. Never replaces an existing
   `web_search`, `web_fetch` or `web_find` tool.
 
+`~/.pi/agent/epicy/web.json`:
+
 ```json
-{ "plugins": { "web": { "enabled": true, "provider": "exa", "maxResults": 5 } } }
+{ "enabled": true, "provider": "exa", "maxResults": 5 }
 ```
 
 ## Commands
@@ -34,7 +36,7 @@ pi install npm:@epicy/web
 
 Status shows provider, authentication (anonymous / API key / OAuth via Pi MCP), configured state,
 search/fetch availability, cache entries and `Rate limit: Unknown` when it cannot be read.
-`/web login` stores an Exa API key in Pi's `auth.json` (never `harness.json`), or registers Exa as
+`/web login` stores an Exa API key in Pi's `auth.json` (never `web.json`), or registers Exa as
 an MCP server and points to `/mcp` for OAuth. When Pi's MCP support is loaded, the Exa tool is
 preferred through `ctx.executeTool()`; otherwise the same MCP endpoint is called directly with the
 same public-address checks.

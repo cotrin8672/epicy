@@ -1,0 +1,6 @@
+{
+  "enabled": true,
+  "waitSeconds": 120,
+  "earlyServerReturn": false,
+  "maxLogMiB": 32
+}

@@ -6,7 +6,7 @@ import {
   type ExtensionAPI,
   type ExtensionFactory,
 } from "@earendil-works/pi-coding-agent"
-import { createPiHarness, type PiHarness } from "@internal/testing"
+import { createPiHarness, type PiHarness, pluginConfig } from "@internal/testing"
 import { Type } from "typebox"
 import { afterEach, expect, it, vi } from "vitest"
 import adaptiveEdit from "../../adaptive-edit/src/index.ts"
@@ -61,7 +61,7 @@ it("Guard × Code Mode: a script cannot bypass the guard through nested tool cal
     settings: { defaultTools: ["+codemode"] },
     files: {
       ".env": "CODEmodeSecret=1",
-      "harness.json": guardConfig({ mode: "restricted", allowTools: ["codemode"] }),
+      ...pluginConfig(guardConfig({ mode: "restricted", allowTools: ["codemode"] })),
     },
     responses: [
       fauxAssistantMessage(
@@ -87,12 +87,14 @@ it("Guard × Web: internal URLs are refused by the guard before any fetch", asyn
   const h = await harness({
     extensions: [guard, createWeb({ fetch, lookup: async () => ["93.184.216.34"] })],
     files: {
-      "harness.json": JSON.stringify({
-        plugins: {
-          web: { enabled: true },
-          guard: { enabled: true, mode: "trusted", nonInteractive: "denyOnAsk" },
-        },
-      }),
+      ...pluginConfig(
+        JSON.stringify({
+          plugins: {
+            web: { enabled: true },
+            guard: { enabled: true, mode: "trusted", nonInteractive: "denyOnAsk" },
+          },
+        }),
+      ),
     },
     responses: [
       fauxAssistantMessage(fauxToolCall("web_fetch", { url: "https://127.0.0.1/" })),
@@ -171,12 +173,14 @@ it("Web × Subagents: web_searcher searches, fetches and reports through the par
   const h = await harness({
     extensions: [createWeb({ fetch: net.fetch, lookup: net.lookup }), subagents],
     files: {
-      "harness.json": JSON.stringify({
-        plugins: {
-          web: { enabled: true },
-          subagents: { personas: ["web_searcher"], webTools: ["web_search", "web_fetch"] },
-        },
-      }),
+      ...pluginConfig(
+        JSON.stringify({
+          plugins: {
+            web: { enabled: true },
+            subagents: { personas: ["web_searcher"], webTools: ["web_search", "web_fetch"] },
+          },
+        }),
+      ),
     },
     responses: [
       fauxAssistantMessage(
@@ -208,12 +212,14 @@ it("Web × Subagents: cancelling the parent aborts an in-flight fetch and child"
   const h = await harness({
     extensions: [createWeb({ fetch: net.fetch, lookup: net.lookup }), subagents],
     files: {
-      "harness.json": JSON.stringify({
-        plugins: {
-          web: { enabled: true },
-          subagents: { personas: ["web_searcher"], webTools: ["web_search", "web_fetch"] },
-        },
-      }),
+      ...pluginConfig(
+        JSON.stringify({
+          plugins: {
+            web: { enabled: true },
+            subagents: { personas: ["web_searcher"], webTools: ["web_search", "web_fetch"] },
+          },
+        }),
+      ),
     },
     responses: [
       fauxAssistantMessage(
@@ -274,20 +280,22 @@ it("Web × Context × Guard: masked search results stay rereadable via refs whil
     settings: { compaction: { enabled: true, reserveTokens: 112_000, keepRecentTokens: 0 } },
     files: {
       ".env": "AfterMaskSecret=1",
-      "harness.json": JSON.stringify({
-        plugins: {
-          guard: { enabled: true, mode: "trusted", nonInteractive: "denyOnAsk" },
-          web: { enabled: true },
-          context: {
-            enabled: true,
-            mode: "apply",
-            lookback: 8,
-            leadTurns: 3,
-            minSavedTurns: 2,
-            maxBatchesPerEpoch: 1,
+      ...pluginConfig(
+        JSON.stringify({
+          plugins: {
+            guard: { enabled: true, mode: "trusted", nonInteractive: "denyOnAsk" },
+            web: { enabled: true },
+            context: {
+              enabled: true,
+              mode: "apply",
+              lookback: 8,
+              leadTurns: 3,
+              minSavedTurns: 2,
+              maxBatchesPerEpoch: 1,
+            },
           },
-        },
-      }),
+        }),
+      ),
     },
     responses: [
       fauxAssistantMessage(
@@ -348,12 +356,14 @@ it("Search × Subagents: an explorer reuses the parent search tool through the n
     extensions: [search, subagents],
     files: {
       "code.txt": "alpha\nneedle here\nomega\n",
-      "harness.json": JSON.stringify({
-        plugins: {
-          search: { enabled: true, expose: "direct", limit: 50, perFile: 5 },
-          subagents: { personas: ["explorer"] },
-        },
-      }),
+      ...pluginConfig(
+        JSON.stringify({
+          plugins: {
+            search: { enabled: true, expose: "direct", limit: 50, perFile: 5 },
+            subagents: { personas: ["explorer"] },
+          },
+        }),
+      ),
     },
     responses: [
       fauxAssistantMessage(
@@ -381,20 +391,22 @@ it("Context × Telemetry × Subagents: records decisions, masks and child usage 
     files: {
       "big.txt": big,
       "big2.txt": big,
-      "harness.json": JSON.stringify({
-        plugins: {
-          telemetry: { enabled: true, retentionDays: 14 },
-          context: {
-            enabled: true,
-            mode: "apply",
-            lookback: 8,
-            leadTurns: 3,
-            minSavedTurns: 2,
-            maxBatchesPerEpoch: 1,
+      ...pluginConfig(
+        JSON.stringify({
+          plugins: {
+            telemetry: { enabled: true, retentionDays: 14 },
+            context: {
+              enabled: true,
+              mode: "apply",
+              lookback: 8,
+              leadTurns: 3,
+              minSavedTurns: 2,
+              maxBatchesPerEpoch: 1,
+            },
+            subagents: { personas: ["explorer"] },
           },
-          subagents: { personas: ["explorer"] },
-        },
-      }),
+        }),
+      ),
     },
     responses: [
       fauxAssistantMessage(fauxToolCall("read", { path: "big.txt" })),
@@ -434,12 +446,14 @@ it("Adaptive Edit × Guard: a protected file is denied before editing, normal ed
     files: {
       ".env": "KEEP=1\n",
       "note.txt": "alpha\nbeta\n",
-      "harness.json": JSON.stringify({
-        plugins: {
-          guard: { enabled: true, mode: "restricted", nonInteractive: "denyOnAsk" },
-          "adaptive-edit": { format: "replace" },
-        },
-      }),
+      ...pluginConfig(
+        JSON.stringify({
+          plugins: {
+            guard: { enabled: true, mode: "restricted", nonInteractive: "denyOnAsk" },
+            "adaptive-edit": { format: "replace" },
+          },
+        }),
+      ),
     },
     responses: [
       fauxAssistantMessage(
@@ -470,7 +484,7 @@ it("Adaptive Edit × Code Mode: parallel edits of one file through nested calls 
     files: {
       "note.txt": "alpha\nbeta\n",
       "other.txt": "alpha\n",
-      "harness.json": JSON.stringify({ plugins: { "adaptive-edit": { format: "replace" } } }),
+      ...pluginConfig(JSON.stringify({ plugins: { "adaptive-edit": { format: "replace" } } })),
     },
     responses: [
       fauxAssistantMessage(fauxToolCall("read", { path: "note.txt" })),
@@ -500,9 +514,11 @@ it("Subagents × Meter: parallel limit queues a third child and reports agents t
   const h = await harness({
     extensions: [metering, subagents, watcher],
     files: {
-      "harness.json": JSON.stringify({
-        plugins: { subagents: { personas: ["explorer"], parallel: 2 } },
-      }),
+      ...pluginConfig(
+        JSON.stringify({
+          plugins: { subagents: { personas: ["explorer"], parallel: 2 } },
+        }),
+      ),
     },
     responses: [
       fauxAssistantMessage([
@@ -538,17 +554,19 @@ it("Guard × Web: restricted mode allows configured hosts but denies metadata an
   const h = await harness({
     extensions: [guard, createWeb({ fetch, lookup: async () => ["93.184.216.34"] })],
     files: {
-      "harness.json": JSON.stringify({
-        plugins: {
-          web: { enabled: true },
-          guard: {
-            enabled: true,
-            mode: "restricted",
-            nonInteractive: "denyOnAsk",
-            web: { fetchHosts: ["example.com"] },
+      ...pluginConfig(
+        JSON.stringify({
+          plugins: {
+            web: { enabled: true },
+            guard: {
+              enabled: true,
+              mode: "restricted",
+              nonInteractive: "denyOnAsk",
+              web: { fetchHosts: ["example.com"] },
+            },
           },
-        },
-      }),
+        }),
+      ),
     },
     responses: [
       fauxAssistantMessage(fauxToolCall("web_fetch", { url: "https://169.254.169.254/latest" })),
@@ -586,12 +604,14 @@ it("Guard × Subagents: restricted Guard policy hides web_searcher unless search
   const h = await harness({
     extensions: [guard, webTools, subagents],
     files: {
-      "harness.json": JSON.stringify({
-        plugins: {
-          guard: { enabled: true, mode: "restricted", nonInteractive: "denyOnAsk" },
-          subagents: { personas: ["web_searcher"] },
-        },
-      }),
+      ...pluginConfig(
+        JSON.stringify({
+          plugins: {
+            guard: { enabled: true, mode: "restricted", nonInteractive: "denyOnAsk" },
+            subagents: { personas: ["web_searcher"] },
+          },
+        }),
+      ),
     },
     responses: [
       fauxAssistantMessage(fauxToolCall("spawn_subagent", { agent: "web_searcher", task: "x" })),
@@ -612,7 +632,7 @@ it("Adaptive Edit × Code Mode: conflicting parallel edits and nested reads stay
     files: {
       "note.txt": "alpha\nbeta\n",
       "other.txt": "alpha\n",
-      "harness.json": JSON.stringify({ plugins: { "adaptive-edit": { format: "replace" } } }),
+      ...pluginConfig(JSON.stringify({ plugins: { "adaptive-edit": { format: "replace" } } })),
     },
     responses: [
       fauxAssistantMessage(fauxToolCall("read", { path: "note.txt" })),

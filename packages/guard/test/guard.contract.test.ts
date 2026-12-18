@@ -3,7 +3,7 @@ import { tmpdir } from "node:os"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/compat"
-import { createPiHarness, type PiHarness } from "@internal/testing"
+import { createPiHarness, type PiHarness, pluginConfig } from "@internal/testing"
 import { afterEach, expect, it } from "vitest"
 import guard from "../src/index.ts"
 
@@ -13,7 +13,7 @@ afterEach(async () => {
   await h.dispose()
 })
 
-// The harness uses its temp dir as the Pi agent dir, so this is the user-level harness.json.
+// The harness uses its temp dir as the Pi agent dir, so this is the user-level epicy/<plugin>.json files.
 const config = (mode: string) =>
   JSON.stringify({ plugins: { guard: { enabled: true, mode, nonInteractive: "denyOnAsk" } } })
 
@@ -25,7 +25,7 @@ const toolResults = () =>
 it("restricted: blocks a write to .env before it happens, allows a read inside cwd", async () => {
   h = await createPiHarness({
     extensions: [guard],
-    files: { "a.txt": "hello", "harness.json": config("restricted") },
+    files: { "a.txt": "hello", ...pluginConfig(config("restricted")) },
     responses: [
       fauxAssistantMessage(fauxToolCall("read", { path: "a.txt" })),
       fauxAssistantMessage(fauxToolCall("write", { path: ".env", content: "TOKEN=1" })),
@@ -48,7 +48,7 @@ it("restricted: blocks a write to .env before it happens, allows a read inside c
 it("trusted without a UI: an ask becomes a deny (destructive bash never runs)", async () => {
   h = await createPiHarness({
     extensions: [guard],
-    files: { "keep/me.txt": "x", "harness.json": config("trusted") },
+    files: { "keep/me.txt": "x", ...pluginConfig(config("trusted")) },
     responses: [
       fauxAssistantMessage(fauxToolCall("bash", { command: "rm -rf keep" })),
       fauxAssistantMessage("done"),
@@ -65,7 +65,7 @@ it("an invalid guard config fails closed: every tool call is denied", async () =
     extensions: [guard],
     files: {
       "a.txt": "hello",
-      "harness.json": JSON.stringify({ plugins: { guard: { mode: "paranoid" } } }),
+      ...pluginConfig(JSON.stringify({ plugins: { guard: { mode: "paranoid" } } })),
     },
     responses: [
       fauxAssistantMessage(fauxToolCall("read", { path: "a.txt" })),
@@ -77,7 +77,7 @@ it("an invalid guard config fails closed: every tool call is denied", async () =
     {
       toolName: "read",
       isError: true,
-      content: [{ text: expect.stringContaining("invalid plugins.guard") }],
+      content: [{ text: expect.stringContaining("invalid epicy/guard.json") }],
     },
   ])
 })
@@ -85,7 +85,7 @@ it("an invalid guard config fails closed: every tool call is denied", async () =
 it("restricted: `@.env` is treated as .env (Pi strips the @)", async () => {
   h = await createPiHarness({
     extensions: [guard],
-    files: { ".env": "TOKEN=1", "harness.json": config("restricted") },
+    files: { ".env": "TOKEN=1", ...pluginConfig(config("restricted")) },
     responses: [
       fauxAssistantMessage(fauxToolCall("read", { path: "@.env" })),
       fauxAssistantMessage("done"),
@@ -100,18 +100,20 @@ it("/hguard shows the effective settings without a model request", async () => {
   h = await createPiHarness({
     extensions: [guard],
     files: {
-      "harness.json": JSON.stringify({
-        plugins: {
-          guard: {
-            enabled: true,
-            mode: "trusted",
-            nonInteractive: "denyOnAsk",
-            roots: ["extra"],
-            allowTools: ["mcp__x"],
-            web: { searchHosts: ["exa"], fetchHosts: ["example.com"] },
+      ...pluginConfig(
+        JSON.stringify({
+          plugins: {
+            guard: {
+              enabled: true,
+              mode: "trusted",
+              nonInteractive: "denyOnAsk",
+              roots: ["extra"],
+              allowTools: ["mcp__x"],
+              web: { searchHosts: ["exa"], fetchHosts: ["example.com"] },
+            },
           },
-        },
-      }),
+        }),
+      ),
     },
     responses: [fauxAssistantMessage("done")],
   })
@@ -128,7 +130,7 @@ it.runIf(process.platform === "win32")(
       await writeExport(outside)
       h = await createPiHarness({
         extensions: [guard],
-        files: { ".env": "TOKEN=1", "harness.json": config("restricted") },
+        files: { ".env": "TOKEN=1", ...pluginConfig(config("restricted")) },
         responses: [
           fauxAssistantMessage(fauxToolCall("read", { path: ".ENV" })),
           fauxAssistantMessage(fauxToolCall("read", { path: "escape/secret.txt" })),

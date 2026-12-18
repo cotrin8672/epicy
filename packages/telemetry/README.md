@@ -29,8 +29,10 @@ pi install npm:@epicy/telemetry
 
 ## Configuration
 
+`~/.pi/agent/epicy/telemetry.json`:
+
 ```json
-{ "plugins": { "telemetry": { "enabled": true, "retentionDays": 14 } } }
+{ "enabled": true, "retentionDays": 14 }
 ```
 
 ## Limits

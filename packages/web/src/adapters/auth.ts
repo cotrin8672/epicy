@@ -53,7 +53,7 @@ async function writeAuthFile(path: string, data: Record<string, unknown>): Promi
   await rename(temp, path)
 }
 
-/** Store the key in Pi's auth.json, never in harness.json. */
+/** Store the key in Pi's auth.json, never in epicy/web.json. */
 export async function saveExaApiKey(key: string): Promise<void> {
   const path = authPath()
   await mkdir(dirname(path), { recursive: true, mode: 0o700 })

@@ -1,6 +1,11 @@
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/compat"
 import type { ExtensionFactory } from "@earendil-works/pi-coding-agent"
-import { comparableContexts, createPiHarness, type PiHarness } from "@internal/testing"
+import {
+  comparableContexts,
+  createPiHarness,
+  type PiHarness,
+  pluginConfig,
+} from "@internal/testing"
 import { afterEach, expect, it } from "vitest"
 import context from "../src/index.ts"
 
@@ -62,18 +67,20 @@ it("apply mode masks old tool results in the model context only, once per epoch"
     files: {
       "big.txt": big,
       "big2.txt": big,
-      "harness.json": JSON.stringify({
-        plugins: {
-          context: {
-            enabled: true,
-            mode: "apply",
-            lookback: 8,
-            leadTurns: 3,
-            minSavedTurns: 2,
-            maxBatchesPerEpoch: 1,
+      ...pluginConfig(
+        JSON.stringify({
+          plugins: {
+            context: {
+              enabled: true,
+              mode: "apply",
+              lookback: 8,
+              leadTurns: 3,
+              minSavedTurns: 2,
+              maxBatchesPerEpoch: 1,
+            },
           },
-        },
-      }),
+        }),
+      ),
     },
     responses: [
       fauxAssistantMessage(fauxToolCall("read", { path: "big.txt" }, { id: "r1" })),

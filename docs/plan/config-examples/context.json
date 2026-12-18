@@ -1,0 +1,8 @@
+{
+  "enabled": true,
+  "mode": "shadow",
+  "lookback": 8,
+  "leadTurns": 3,
+  "minSavedTurns": 2,
+  "maxBatchesPerEpoch": 1
+}

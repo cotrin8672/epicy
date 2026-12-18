@@ -33,7 +33,7 @@ export default function guard(pi: ExtensionAPI) {
   let config: Config | "off" | "invalid" = "off"
 
   pi.on("session_start", (_event, ctx) => {
-    // User-level only: a project's .pi/harness.json can never relax the guard.
+    // User-level only: a project's .pi/epicy/guard.json can never relax the guard.
     const loaded = loadConfig(ctx, "guard", schema, defaults, { userOnly: true })
     for (const message of loaded.diagnostics) ctx.ui.notify(message, "warning")
     config = !loaded.config ? "invalid" : loaded.config.enabled ? loaded.config : "off"
@@ -52,7 +52,7 @@ export default function guard(pi: ExtensionAPI) {
       } satisfies Events["harness.v1.guard"])
       return {
         block: true,
-        reason: "pi-guard: invalid plugins.guard configuration, every tool call is denied",
+        reason: "pi-guard: invalid epicy/guard.json configuration, every tool call is denied",
       }
     }
     let decision: Decision
@@ -100,10 +100,7 @@ export default function guard(pi: ExtensionAPI) {
     description: "Show pi-guard mode, roots and allowed tools",
     handler: async (_args, ctx) => {
       if (typeof config === "string")
-        return ctx.ui.notify(
-          `pi-guard is ${config} (plugins.guard in ~/.pi/agent/harness.json)`,
-          "info",
-        )
+        return ctx.ui.notify(`pi-guard is ${config} (~/.pi/agent/epicy/guard.json)`, "info")
       const lines = [
         `mode: ${config.mode}`,
         `nonInteractive: ${config.nonInteractive}`,

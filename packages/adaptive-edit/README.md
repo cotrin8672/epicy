@@ -23,10 +23,14 @@ In `replace` mode:
 
 Pick the format per model with profiles:
 
+`~/.pi/agent/epicy/adaptive-edit.json`:
+
 ```json
 {
-  "plugins": { "adaptive-edit": { "enabled": true, "format": "native", "fuzzy": false } },
-  "profiles": { "anthropic/claude-sonnet-5": { "adaptive-edit": { "format": "replace" } } }
+  "enabled": true,
+  "format": "native",
+  "fuzzy": false,
+  "profiles": { "anthropic/claude-sonnet-5": { "format": "replace" } }
 }
 ```
 

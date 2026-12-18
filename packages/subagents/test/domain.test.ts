@@ -53,7 +53,12 @@ describe("resolvePersona (plan 3.3: capability-based web persona)", () => {
 
   it.each([
     ["planner", enabled, ALL, "unknown persona"],
-    ["explorer", { personas: ["reviewer"] }, ALL, "not listed in plugins.subagents.personas"],
+    [
+      "explorer",
+      { personas: ["reviewer"] },
+      ALL,
+      "is not listed in the personas of epicy/subagents.json",
+    ],
     ["web_searcher", enabled, ["read", "web_fetch"], "web search tool"],
     ["web_searcher", enabled, ["read", "web_search"], "page fetch tool"],
     [
@@ -78,7 +83,7 @@ describe("resolvePersona (plan 3.3: capability-based web persona)", () => {
       "web_searcher",
       { personas: ["web_searcher"], webTools: [] },
       ALL,
-      "set plugins.subagents.webTools",
+      "set webTools in epicy/subagents.json",
     ],
     ["explorer", enabled, ["bash", "write"], "tool is active"],
     [

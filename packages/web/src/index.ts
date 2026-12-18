@@ -1,12 +1,7 @@
-import { readFileSync } from "node:fs"
-import { mkdir, readFile, writeFile } from "node:fs/promises"
-import { dirname, join } from "node:path"
-import {
-  type ExtensionAPI,
-  type ExtensionToolContext,
-  getAgentDir,
-} from "@earendil-works/pi-coding-agent"
-import { loadConfig } from "@internal/config"
+import { mkdir, writeFile } from "node:fs/promises"
+import { dirname } from "node:path"
+import type { ExtensionAPI, ExtensionToolContext } from "@earendil-works/pi-coding-agent"
+import { loadConfig, readUserConfig, userConfigPath } from "@internal/config"
 import { type Events, scopeFrom } from "@internal/contracts"
 import { type Static, Type } from "typebox"
 import { deleteExaApiKey, hasStoredExaKey, readExaApiKey, saveExaApiKey } from "./adapters/auth.ts"
@@ -580,27 +575,14 @@ export default createWeb()
 
 /** Guard's restricted fetch allowlist (if any), mirrored so redirects obey the same hosts. */
 function guardFetchHosts(tool: string): string[] | undefined {
-  let raw: string
+  let section: Record<string, unknown> | undefined
   try {
-    raw = readFileSync(join(getAgentDir(), "harness.json"), "utf8")
+    section = readUserConfig("guard")
   } catch {
+    return [] // an unreadable guard file fails closed, like Guard itself
+  }
+  if (section === undefined || section.enabled === false || section.mode !== "restricted")
     return undefined
-  }
-  let root: unknown
-  try {
-    root = JSON.parse(raw)
-  } catch {
-    return []
-  }
-  if (typeof root !== "object" || root === null || Array.isArray(root)) return []
-  const plugins = (root as { plugins?: unknown }).plugins
-  if (typeof plugins !== "object" || plugins === null || Array.isArray(plugins)) return undefined
-  const guard = (plugins as { guard?: unknown }).guard
-  if (guard === undefined) return undefined
-  if (typeof guard !== "object" || guard === null || Array.isArray(guard)) return []
-  const section = guard as Record<string, unknown>
-  if (section.enabled === false) return undefined
-  if (section.mode !== "restricted") return undefined
   const allowTools = Array.isArray(section.allowTools)
     ? section.allowTools.filter((entry): entry is string => typeof entry === "string")
     : []
@@ -653,41 +635,18 @@ async function persistEnabled(
   enabled: boolean,
   current: Config | undefined,
 ): Promise<Config | undefined> {
-  const path = join(getAgentDir(), "harness.json")
-  let root: Record<string, unknown> = {}
-  let raw: string | undefined
+  const path = userConfigPath("web")
+  let settings: Record<string, unknown> = {}
   try {
-    raw = await readFile(path, "utf8")
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-      ctx.ui.notify(`could not read web config: ${String(error)}`, "warning")
-      return undefined
-    }
+    settings = readUserConfig("web") ?? {}
+  } catch {
+    // Never overwrite an unreadable or invalid file: it holds the user's own settings.
+    ctx.ui.notify("epicy/web.json is not valid JSON; refusing to overwrite it", "warning")
+    return undefined
   }
-  if (raw !== undefined) {
-    try {
-      const parsed: unknown = JSON.parse(raw)
-      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
-        throw new Error("expected a JSON object")
-      root = parsed as Record<string, unknown>
-    } catch {
-      // Never overwrite an unreadable or invalid config: it may hold the user's guard settings.
-      ctx.ui.notify("harness.json is not valid JSON; refusing to overwrite it", "warning")
-      return undefined
-    }
-  }
-  const plugins =
-    typeof root.plugins === "object" && root.plugins !== null && !Array.isArray(root.plugins)
-      ? (root.plugins as Record<string, unknown>)
-      : {}
-  const section =
-    typeof plugins.web === "object" && plugins.web !== null && !Array.isArray(plugins.web)
-      ? (plugins.web as Record<string, unknown>)
-      : {}
-  root.plugins = { ...plugins, web: { ...section, enabled } }
   try {
     await mkdir(dirname(path), { recursive: true })
-    await writeFile(path, `${JSON.stringify(root, null, 2)}\n`, "utf8")
+    await writeFile(path, `${JSON.stringify({ ...settings, enabled }, null, 2)}\n`, "utf8")
   } catch (error) {
     ctx.ui.notify(`could not save web config: ${String(error)}`, "warning")
     return undefined

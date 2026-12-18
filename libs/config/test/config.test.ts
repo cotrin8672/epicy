@@ -59,10 +59,10 @@ const defaults = { enabled: true, limit: 1 }
 
 describe("resolveConfig", () => {
   const user = {
-    plugins: { example: { limit: 2 } },
-    profiles: { "p/model": { example: { limit: 4 } }, "p/*": { example: { limit: 99 } } },
+    limit: 2,
+    profiles: { "p/model": { limit: 4 }, "p/*": { limit: 99 } },
   }
-  const project = { plugins: { example: { limit: 3 } } }
+  const project = { limit: 3 }
 
   it("applies defaults < user < project < exact model profile", async () => {
     expect(resolveConfig("example", schema, defaults, [user, project], "p/model")).toEqual({
@@ -75,23 +75,43 @@ describe("resolveConfig", () => {
     })
   })
 
-  it("ignores other plugins' sections", async () => {
+  it("applies project profiles after user profiles", async () => {
+    const withProfile = { profiles: { "p/model": { limit: 7 } } }
     expect(
-      resolveConfig("example", schema, defaults, [{ plugins: { other: false } }]).config,
-    ).toEqual(defaults)
+      resolveConfig("example", schema, defaults, [user, withProfile], "p/model").config,
+    ).toEqual({
+      enabled: true,
+      limit: 7,
+    })
   })
 
-  it("reports unknown keys and disables the plugin", async () => {
-    const result = resolveConfig("example", schema, defaults, [
-      { plugins: { example: { typo: 1 } } },
-    ])
+  it("uses defaults without any file", async () => {
+    expect(resolveConfig("example", schema, defaults, [])).toEqual({
+      config: defaults,
+      diagnostics: [],
+    })
+  })
+
+  it("reports unknown keys, also inside a profile, and disables the plugin", async () => {
+    const result = resolveConfig("example", schema, defaults, [{ typo: 1 }])
     expect(result.config).toBeUndefined()
-    expect(result.diagnostics).toContain('plugins.example: unknown key "typo"')
+    expect(result.diagnostics).toContain('epicy/example.json: unknown key "typo"')
+    const inProfile = resolveConfig(
+      "example",
+      schema,
+      defaults,
+      [{ profiles: { "p/model": { typo: 1 } } }],
+      "p/model",
+    )
+    expect(inProfile.config).toBeUndefined()
   })
 
-  it("disables the plugin for a malformed section", async () => {
+  it("disables the plugin for a malformed file or profiles", async () => {
+    expect(resolveConfig("example", schema, defaults, [null]).config).toBeUndefined()
+    expect(resolveConfig("example", schema, defaults, [[]]).config).toBeUndefined()
     expect(
-      resolveConfig("example", schema, defaults, [{ plugins: { example: null } }]).config,
+      resolveConfig("example", schema, defaults, [{ profiles: 3 }], "p/model").config,
     ).toBeUndefined()
+    expect(resolveConfig("example", schema, defaults, [{ limit: "x" }]).config).toBeUndefined()
   })
 })

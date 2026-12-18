@@ -1,5 +1,5 @@
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/compat"
-import { createPiHarness, type PiHarness } from "@internal/testing"
+import { createPiHarness, type PiHarness, pluginConfig } from "@internal/testing"
 import { afterEach, expect, it } from "vitest"
 import search from "../src/index.ts"
 
@@ -9,14 +9,14 @@ afterEach(async () => {
   await h.dispose()
 })
 
-// The harness temp dir is also the Pi agent dir, so this is the user-level harness.json.
+// The harness temp dir is also the Pi agent dir, so this is the user-level epicy/<plugin>.json files.
 const config = (expose: string) =>
   JSON.stringify({ plugins: { search: { enabled: true, expose, limit: 50, perFile: 5 } } })
 
 async function runSearch(args: Record<string, string>, files: Record<string, string>) {
   h = await createPiHarness({
     extensions: [search],
-    files: { ...files, "harness.json": config("direct") },
+    files: { ...files, ...pluginConfig(config("direct")) },
     responses: [fauxAssistantMessage(fauxToolCall("search", args)), fauxAssistantMessage("done")],
   })
   await h.session.prompt("go")
@@ -65,7 +65,7 @@ it("keeps no-match and a broken regex apart", async () => {
 it("is not registered while expose is off", async () => {
   h = await createPiHarness({
     extensions: [search],
-    files: { "harness.json": config("off") },
+    files: { ...pluginConfig(config("off")) },
     responses: [fauxAssistantMessage("done")],
   })
   await h.session.prompt("go")

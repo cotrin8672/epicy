@@ -29,7 +29,7 @@ v3 の機能設計を維持し、第12章の機能 PR と第16章の運用 PR �
 
 ## 設定サンプル
 
-- [harness.example.json](harness.example.json)
+- [config-examples/](config-examples/)（プラグインごとの設定ファイル例。`~/.pi/agent/epicy/<plugin>.json` に置く）
 - [pnpm-workspace.example.yaml](pnpm-workspace.example.yaml)
 - [root-package.example.json](root-package.example.json)
 

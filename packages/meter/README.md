@@ -28,10 +28,10 @@ pi install npm:@epicy/meter
 
 ## Configuration
 
-`~/.pi/agent/harness.json` (or `.pi/harness.json` in a trusted project):
+`~/.pi/agent/epicy/meter.json` (or `.pi/epicy/meter.json` in a trusted project):
 
 ```json
-{ "plugins": { "meter": { "enabled": true, "delivery": "model", "showJobs": true } } }
+{ "enabled": true, "delivery": "model", "showJobs": true }
 ```
 
 MIT

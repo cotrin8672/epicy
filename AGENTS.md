@@ -18,7 +18,7 @@ The design plan lives in `docs/plan/` (Japanese). Read the chapter for the packa
 | `packages/*/src/index.ts` | Pi wiring only: register tools/commands/hooks, read config                          |
 | `packages/*/src/domain/`  | Pure logic, no Pi import, no I/O. Most tests target this                            |
 | `packages/*/test/`        | `*.test.ts` (unit/property) and `*.contract.test.ts` (real Pi runtime)              |
-| `libs/config`             | `harness.json` loading, merge, validation (private, bundled into each package)      |
+| `libs/config`             | per-plugin `epicy/<plugin>.json` loading, merge, validation (private, bundled)      |
 | `libs/contracts`          | Cross-plugin `pi.events` types (private, bundled)                                   |
 | `libs/testing`            | Real Pi session with a scripted faux model for contract tests (private, tests only) |
 | `tooling/check-pack`      | Verifies packed tarballs                                                            |

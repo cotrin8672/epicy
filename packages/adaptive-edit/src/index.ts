@@ -88,7 +88,7 @@ export default function adaptiveEdit(pi: ExtensionAPI) {
     description: "Show the edit format in effect",
     handler: async (_args, ctx) => {
       ctx.ui.notify(
-        `edit format: ${format}. Change plugins.adaptive-edit.format and /reload to switch.`,
+        `edit format: ${format}. Change "format" in epicy/adaptive-edit.json and /reload to switch.`,
         "info",
       )
     },

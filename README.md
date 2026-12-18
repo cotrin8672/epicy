@@ -40,25 +40,22 @@ reports, and `telemetry` counts the model requests made by `subagents`.
 
 ## Configuration
 
-Everything is optional. Settings live in `~/.pi/agent/harness.json`, and — for trusted projects —
-in `.pi/harness.json` (`guard`, `web` and `subagents` read the user file only, so a project can
-never widen what you allowed). Per-model overrides go under `profiles`:
+Everything is optional. Each package reads its own file, `~/.pi/agent/epicy/<package>.json`, and —
+for trusted projects — `.pi/epicy/<package>.json` (`guard`, `web` and `subagents` read the user file
+only, so a project can never widen what you allowed). Keys sit at the top level; per-model
+overrides go under `profiles`:
 
-```json
-{
-  "plugins": {
-    "shell": { "waitSeconds": 120 },
-    "guard": { "mode": "trusted" },
-    "subagents": { "personas": ["explorer", "reviewer"] }
-  },
-  "profiles": {
-    "anthropic/claude-sonnet-5": { "adaptive-edit": { "format": "replace" } }
-  }
-}
+```text
+~/.pi/agent/epicy/
+  shell.json       { "waitSeconds": 120 }
+  guard.json       { "mode": "trusted" }
+  adaptive-edit.json
+                   { "format": "native", "profiles": { "anthropic/claude-sonnet-5": { "format": "replace" } } }
 ```
 
-Each package README lists its keys; [docs/plan/harness.example.json](docs/plan/harness.example.json)
-shows them all.
+Each package README lists its keys; [docs/plan/config-examples](docs/plan/config-examples) shows them
+all. The shared `harness.json` of 0.1 is no longer read: move each `plugins.<name>` section into
+`epicy/<name>.json` and each `profiles["<model>"].<name>` into that file's `profiles`.
 
 ## Supply chain
 

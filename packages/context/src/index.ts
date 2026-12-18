@@ -201,7 +201,7 @@ export default function context(pi: ExtensionAPI) {
   pi.registerCommand("hcontext", {
     description: "Show the last pi-context decision and why",
     handler: async (_args, ctx) => {
-      if (!config) return ctx.ui.notify("pi-context is disabled (plugins.context)", "info")
+      if (!config) return ctx.ui.notify("pi-context is disabled (epicy/context.json)", "info")
       if (!last)
         return ctx.ui.notify(`pi-context: ${config.mode}, epoch ${epoch}, no decision yet`, "info")
       const numbers =

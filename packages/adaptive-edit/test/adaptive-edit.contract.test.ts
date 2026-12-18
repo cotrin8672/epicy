@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/compat"
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
-import { createPiHarness, type PiHarness } from "@internal/testing"
+import { createPiHarness, type PiHarness, pluginConfig } from "@internal/testing"
 import { afterEach, expect, it } from "vitest"
 import adaptiveEdit from "../src/index.ts"
 
@@ -12,7 +12,7 @@ afterEach(async () => {
   await h.dispose()
 })
 
-// The harness temp dir is also the Pi agent dir, so this is the user-level harness.json.
+// The harness temp dir is also the Pi agent dir, so this is the user-level epicy/<plugin>.json files.
 const config = JSON.stringify({ plugins: { "adaptive-edit": { format: "replace" } } })
 const read = fauxAssistantMessage(fauxToolCall("read", { path: "note.txt" }))
 const edit = fauxAssistantMessage(
@@ -34,7 +34,7 @@ const note = () => readFileSync(join(h.dir, "note.txt"), "utf8")
 it("read then edit: applied, CRLF kept", async () => {
   h = await createPiHarness({
     extensions: [adaptiveEdit],
-    files: { "harness.json": config, "note.txt": "alpha\r\nbeta\r\n" },
+    files: { ...pluginConfig(config), "note.txt": "alpha\r\nbeta\r\n" },
     responses: [read, edit, done],
   })
   await h.session.prompt("go")
@@ -47,7 +47,7 @@ it("read, external change, edit: refused as stale and the file is untouched", as
   const listener = (pi: ExtensionAPI) => void pi.events.on("harness.v1.edit", (e) => events.push(e))
   h = await createPiHarness({
     extensions: [adaptiveEdit, listener],
-    files: { "harness.json": config, "note.txt": "alpha\nbeta\n" },
+    files: { ...pluginConfig(config), "note.txt": "alpha\nbeta\n" },
     responses: [
       read,
       () => {
@@ -72,7 +72,7 @@ it("read, external change, edit: refused as stale and the file is untouched", as
 it("write over an existing file that was never read is refused", async () => {
   h = await createPiHarness({
     extensions: [adaptiveEdit],
-    files: { "harness.json": config, "note.txt": "keep\n" },
+    files: { ...pluginConfig(config), "note.txt": "keep\n" },
     responses: [
       fauxAssistantMessage(fauxToolCall("write", { path: "note.txt", content: "lost\n" })),
       done,
@@ -98,7 +98,7 @@ it("native (default) leaves Pi's own edit tool in place", async () => {
 it("a full overwrite after a full read keeps the file's BOM and CRLF", async () => {
   h = await createPiHarness({
     extensions: [adaptiveEdit],
-    files: { "harness.json": config, "note.txt": "\uFEFFalpha\r\nbeta\r\n" },
+    files: { ...pluginConfig(config), "note.txt": "\uFEFFalpha\r\nbeta\r\n" },
     responses: [
       read,
       fauxAssistantMessage(fauxToolCall("write", { path: "note.txt", content: "one\ntwo\n" })),
@@ -115,7 +115,7 @@ it("a full overwrite after a full read keeps the file's BOM and CRLF", async () 
 it("a partial read allows an edit but not a full overwrite", async () => {
   h = await createPiHarness({
     extensions: [adaptiveEdit],
-    files: { "harness.json": config, "note.txt": "alpha\nbeta\n" },
+    files: { ...pluginConfig(config), "note.txt": "alpha\nbeta\n" },
     responses: [
       fauxAssistantMessage(fauxToolCall("read", { path: "note.txt", offset: 1, limit: 1 })),
       fauxAssistantMessage(fauxToolCall("write", { path: "note.txt", content: "lost\n" })),
@@ -139,7 +139,7 @@ it("a change while the read runs leaves no version, so the next edit asks to rea
     })
   h = await createPiHarness({
     extensions: [adaptiveEdit, racingEditor],
-    files: { "harness.json": config, "note.txt": "alpha\nbeta\n" },
+    files: { ...pluginConfig(config), "note.txt": "alpha\nbeta\n" },
     responses: [read, edit, done],
   })
   await h.session.prompt("go")

@@ -26,12 +26,10 @@ idle — in the TUI and with the next message. It never starts a model turn by i
   `~/.pi/agent/epicy/shell/<session>/<jobId>.log`.
 - `/hjobs` lists the jobs. `@epicy/meter` shows the running count.
 
+`~/.pi/agent/epicy/shell.json` (or `.pi/epicy/shell.json` in a trusted project):
+
 ```json
-{
-  "plugins": {
-    "shell": { "enabled": true, "waitSeconds": 120, "earlyServerReturn": false, "maxLogMiB": 32 }
-  }
-}
+{ "enabled": true, "waitSeconds": 120, "earlyServerReturn": false, "maxLogMiB": 32 }
 ```
 
 ## Limits

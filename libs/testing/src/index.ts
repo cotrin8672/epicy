@@ -117,6 +117,22 @@ export async function createPiHarness({
   }
 }
 
+/**
+ * Files for plugin settings: `{ plugin: settings }` (or a JSON string of `{ plugins: {...} }`)
+ * becomes `epicy/<plugin>.json`, one file per plugin, in the harness' agent dir.
+ */
+export function pluginConfig(
+  input: string | { plugins: Record<string, unknown> },
+): Record<string, string> {
+  const { plugins } = typeof input === "string" ? JSON.parse(input) : input
+  return Object.fromEntries(
+    Object.entries(plugins).map(([name, settings]) => [
+      `epicy/${name}.json`,
+      JSON.stringify(settings),
+    ]),
+  )
+}
+
 export type PiHarness = Awaited<ReturnType<typeof createPiHarness>>
 
 // Fields that differ between two runs for reasons unrelated to any extension.

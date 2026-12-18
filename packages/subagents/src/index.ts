@@ -1,11 +1,10 @@
-import { readFileSync } from "node:fs"
-import { isAbsolute, join, relative } from "node:path"
+import { isAbsolute, relative } from "node:path"
 import {
   type ExtensionAPI,
   getAgentDir,
   loadProjectContextFiles,
 } from "@earendil-works/pi-coding-agent"
-import { loadConfig } from "@internal/config"
+import { loadConfig, readUserConfig } from "@internal/config"
 import { type Events, scopeFrom } from "@internal/contracts"
 import pLimit, { type LimitFunction } from "p-limit"
 import { type Static, Type } from "typebox"
@@ -85,7 +84,7 @@ export default function subagents(pi: ExtensionAPI) {
     description: "Show subagent personas, the parallel limit and the queue",
     handler: async (_args, ctx) => {
       if (!config || !limit)
-        return ctx.ui.notify("pi-subagents is disabled (plugins.subagents)", "info")
+        return ctx.ui.notify("pi-subagents is disabled (epicy/subagents.json)", "info")
       const active = effectiveParentTools(pi.getActiveTools())
       const lines = config.personas.map((name) => {
         const p = resolvePersona(name, config!, active)
@@ -246,27 +245,13 @@ function stringArray(value: unknown): string[] {
 
 /** Read Guard's user-level policy so personas never advertise tools it would deny. */
 function readGuardPolicy(): GuardPolicy | undefined {
-  let raw: string
+  let section: Record<string, unknown> | undefined
   try {
-    raw = readFileSync(join(getAgentDir(), "harness.json"), "utf8")
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined
-    return { denyAll: true }
-  }
-  let root: unknown
-  try {
-    root = JSON.parse(raw)
+    section = readUserConfig("guard")
   } catch {
     return { denyAll: true }
   }
-  if (typeof root !== "object" || root === null || Array.isArray(root)) return { denyAll: true }
-  const plugins = (root as { plugins?: unknown }).plugins
-  if (typeof plugins !== "object" || plugins === null || Array.isArray(plugins)) return undefined
-  const guard = (plugins as { guard?: unknown }).guard
-  if (guard === undefined) return undefined
-  if (typeof guard !== "object" || guard === null || Array.isArray(guard)) return { denyAll: true }
-  const section = guard as Record<string, unknown>
-  if (section.enabled === false) return undefined
+  if (section === undefined || section.enabled === false) return undefined
   const mode = section.mode === undefined ? "trusted" : section.mode
   if (mode !== "trusted" && mode !== "restricted") return { denyAll: true }
   const web =

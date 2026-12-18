@@ -233,7 +233,7 @@ export default function telemetry(pi: ExtensionAPI) {
     description: "Show this session's telemetry summary, or /hstats clear to delete it",
     handler: async (args, ctx) => {
       if (!enabled) {
-        ctx.ui.notify("pi-telemetry is disabled (plugins.telemetry)", "info")
+        ctx.ui.notify("pi-telemetry is disabled (epicy/telemetry.json)", "info")
         return
       }
       if (args.trim() === "clear") {

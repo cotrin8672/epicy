@@ -17,7 +17,9 @@ pi install npm:@epicy/search
 - The tool appears only with `"expose": "direct"` and when `rg` is installed.
 
 ```json
-{ "plugins": { "search": { "enabled": true, "expose": "direct", "limit": 50, "perFile": 5 } } }
+{ "enabled": true, "expose": "direct", "limit": 50, "perFile": 5 }
 ```
+
+in `~/.pi/agent/epicy/search.json`.
 
 MIT

@@ -31,19 +31,17 @@ pi install npm:@epicy/subagents
 - `/hagents` shows which personas are usable right now and the queue.
 - Events on `pi.events`: `harness.v1.child` (report metrics) and `harness.v1.agents` (running/queued).
 
+`~/.pi/agent/epicy/subagents.json`:
+
 ```json
 {
-  "plugins": {
-    "subagents": {
-      "enabled": true,
-      "parallel": 2,
-      "maxTurns": 20,
-      "maxSeconds": 180,
-      "inheritAgents": true,
-      "personas": ["explorer", "reviewer"],
-      "webTools": ["web_search", "web_fetch", "web_find"]
-    }
-  }
+  "enabled": true,
+  "parallel": 2,
+  "maxTurns": 20,
+  "maxSeconds": 180,
+  "inheritAgents": true,
+  "personas": ["explorer", "reviewer"],
+  "webTools": ["web_search", "web_fetch", "web_find"]
 }
 ```
 

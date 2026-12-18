@@ -1,6 +1,6 @@
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/compat"
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
-import { createPiHarness, type PiHarness } from "@internal/testing"
+import { createPiHarness, type PiHarness, pluginConfig } from "@internal/testing"
 import { Type } from "typebox"
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"
@@ -14,7 +14,7 @@ afterEach(async () => {
   await h.dispose()
 })
 
-// The harness temp dir is also the Pi agent dir, so this is the user-level harness.json.
+// The harness temp dir is also the Pi agent dir, so this is the user-level epicy/<plugin>.json files.
 const config = (enabled: boolean) => JSON.stringify({ plugins: { web: { enabled } } })
 
 it.each([
@@ -23,7 +23,7 @@ it.each([
 ])("enabled=%s registers web_fetch: %s", async (enabled, registered) => {
   h = await createPiHarness({
     extensions: [web],
-    files: { "harness.json": config(enabled) },
+    files: { ...pluginConfig(config(enabled)) },
     responses: [fauxAssistantMessage("done")],
   })
   expect(h.session.getActiveToolNames().includes("web_fetch")).toBe(registered)
@@ -43,7 +43,7 @@ it("does not replace an existing web_fetch", async () => {
     })
   h = await createPiHarness({
     extensions: [existing, web],
-    files: { "harness.json": config(true) },
+    files: { ...pluginConfig(config(true)) },
     responses: [
       fauxAssistantMessage(fauxToolCall("web_fetch", { url: "https://example.com/" })),
       fauxAssistantMessage("done"),
@@ -56,7 +56,7 @@ it("does not replace an existing web_fetch", async () => {
 it("refuses a private address end to end, without network", async () => {
   h = await createPiHarness({
     extensions: [web],
-    files: { "harness.json": config(true) },
+    files: { ...pluginConfig(config(true)) },
     responses: [
       fauxAssistantMessage(fauxToolCall("web_fetch", { url: "https://127.0.0.1/" })),
       fauxAssistantMessage("done"),
@@ -122,7 +122,7 @@ it("web_search, web_fetch with refs, links and web_find work end to end with cac
   const net = fakeInternet()
   h = await createPiHarness({
     extensions: [createWeb({ fetch: net.fetch, lookup: net.lookup })],
-    files: { "harness.json": config(true) },
+    files: { ...pluginConfig(config(true)) },
     responses: [
       fauxAssistantMessage(
         fauxToolCall("web_search", {
@@ -166,7 +166,7 @@ it("a 429 from the search provider surfaces as an error without falling back", a
   const fetch: FetchLike = async () => new Response("slow down", { status: 429 })
   h = await createPiHarness({
     extensions: [createWeb({ fetch, lookup: async () => ["93.184.216.34"] })],
-    files: { "harness.json": config(true) },
+    files: { ...pluginConfig(config(true)) },
     responses: [
       fauxAssistantMessage(fauxToolCall("web_search", { queries: ["q"] })),
       fauxAssistantMessage("done"),
@@ -176,31 +176,34 @@ it("a 429 from the search provider surfaces as an error without falling back", a
   expect(toolResults()[0]).toContain("rate limit")
 })
 
-it("/web disable and /web enable update the user harness.json without a model request", async () => {
+it("/web disable and /web enable update epicy/web.json without a model request", async () => {
   h = await createPiHarness({
     extensions: [createWeb({ fetch: fakeInternet().fetch, lookup: async () => ["93.184.216.34"] })],
     files: {
-      "harness.json": JSON.stringify({
-        plugins: { web: { enabled: true }, guard: { mode: "trusted" } },
+      ...pluginConfig({
+        plugins: { web: { enabled: true, maxResults: 3 }, guard: { mode: "trusted" } },
       }),
     },
     responses: [fauxAssistantMessage("done")],
   })
   await h.session.prompt("/web disable")
   expect(h.faux.state.callCount).toBe(0)
-  let saved = JSON.parse(await readFile(join(h.dir, "harness.json"), "utf8"))
-  expect(saved.plugins.web.enabled).toBe(false)
-  expect(saved.plugins.guard.mode).toBe("trusted")
+  let saved = JSON.parse(await readFile(join(h.dir, "epicy", "web.json"), "utf8"))
+  expect(saved).toEqual({ enabled: false, maxResults: 3 })
+  // Other plugins' files are never touched.
+  expect(JSON.parse(await readFile(join(h.dir, "epicy", "guard.json"), "utf8"))).toEqual({
+    mode: "trusted",
+  })
   await h.session.prompt("/web enable")
-  saved = JSON.parse(await readFile(join(h.dir, "harness.json"), "utf8"))
-  expect(saved.plugins.web.enabled).toBe(true)
+  saved = JSON.parse(await readFile(join(h.dir, "epicy", "web.json"), "utf8"))
+  expect(saved).toEqual({ enabled: true, maxResults: 3 })
   expect(h.faux.state.callCount).toBe(0)
 })
 
 it("/web status, provider, clear and logout need no model request", async () => {
   h = await createPiHarness({
     extensions: [createWeb({ fetch: fakeInternet().fetch, lookup: async () => ["93.184.216.34"] })],
-    files: { "harness.json": config(true) },
+    files: { ...pluginConfig(config(true)) },
     responses: [fauxAssistantMessage("done")],
   })
   await h.session.prompt("/web status")
@@ -210,14 +213,14 @@ it("/web status, provider, clear and logout need no model request", async () => 
   expect(h.faux.state.callCount).toBe(0)
 })
 
-it("/web disable refuses to overwrite an invalid harness.json", async () => {
+it("/web disable refuses to overwrite an invalid web.json", async () => {
   h = await createPiHarness({
     extensions: [createWeb({ fetch: fakeInternet().fetch, lookup: async () => ["93.184.216.34"] })],
-    files: { "harness.json": "{broken" },
+    files: { "epicy/web.json": "{broken" },
     responses: [fauxAssistantMessage("done")],
   })
   await h.session.prompt("/web disable")
-  expect(await readFile(join(h.dir, "harness.json"), "utf8")).toBe("{broken")
+  expect(await readFile(join(h.dir, "epicy", "web.json"), "utf8")).toBe("{broken")
   expect(h.faux.state.callCount).toBe(0)
 })
 
@@ -226,7 +229,7 @@ it("clamps web_search limit to maxResults", async () => {
   h = await createPiHarness({
     extensions: [createWeb({ fetch: net.fetch, lookup: net.lookup })],
     files: {
-      "harness.json": JSON.stringify({ plugins: { web: { enabled: true, maxResults: 1 } } }),
+      ...pluginConfig(JSON.stringify({ plugins: { web: { enabled: true, maxResults: 1 } } })),
     },
     responses: [
       fauxAssistantMessage(fauxToolCall("web_search", { queries: ["q"], limit: 20 })),
@@ -253,17 +256,19 @@ it("enforces Guard's restricted fetchHosts on redirects", async () => {
   h = await createPiHarness({
     extensions: [createWeb({ fetch, lookup: async () => ["93.184.216.34"] })],
     files: {
-      "harness.json": JSON.stringify({
-        plugins: {
-          web: { enabled: true },
-          guard: {
-            enabled: true,
-            mode: "restricted",
-            nonInteractive: "denyOnAsk",
-            web: { fetchHosts: ["example.com"] },
+      ...pluginConfig(
+        JSON.stringify({
+          plugins: {
+            web: { enabled: true },
+            guard: {
+              enabled: true,
+              mode: "restricted",
+              nonInteractive: "denyOnAsk",
+              web: { fetchHosts: ["example.com"] },
+            },
           },
-        },
-      }),
+        }),
+      ),
     },
     responses: [
       fauxAssistantMessage(fauxToolCall("web_fetch", { url: "https://example.com/start" })),

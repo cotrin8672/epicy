@@ -2,7 +2,7 @@
 
 ### 設定ファイル
 
-独自設定案はユーザー共通の `~/.pi/agent/harness.json` と信頼済みプロジェクトの `.pi/harness.json`。Pi 本体の settings.json とは分ける。プラグインごとに自分のセクションだけを検査し、他拡張の設定を削除しない。
+設定はプラグインごとの JSON ファイル。ユーザー共通は `~/.pi/agent/epicy/<plugin>.json`、信頼済みプロジェクトは `.pi/epicy/<plugin>.json`。Pi 本体の settings.json とは分ける。各プラグインは自分のファイルだけを読み書きし、他プラグインのファイルには触れない。ファイルの最上位に設定値を置き、モデル別の上書きは同じファイルの `profiles["provider/model"]` に書く。共通の `harness.json` は廃止した（0.2 で移行。旧ファイルは読まない）。
 
 1. 標準値、ユーザー共通、信頼済みプロジェクト、適用モデル、明示的な一時指定の順で上書きする。モデル指定はプロバイダ込みの完全一致を優先し、曖昧なワイルドカードの競合は警告する。
 2. 設定のマージはオブジェクト再帰、配列置換。権限は各層の許可集合の積集合、予算は最も小さい上限を採用する。プロジェクト側から外部送信先、実行権限、課金先を増やせない。
@@ -11,77 +11,13 @@
 
 ### 実効設定の例
 
-以下は個人用の試験構成。未導入のプラグインを自動取得しない。Web 接続先が決まるまで外部検索は無効にしている。
+個人用の試験構成。ファイルごとに 1 プラグイン。未導入のプラグインを自動取得しない。設定例は `docs/plan/config-examples/` にある。
 
-```json
-{
-  "schemaVersion": 1,
-  "plugins": {
-    "telemetry": {
-      "enabled": true,
-      "retentionDays": 14
-    },
-    "meter": {
-      "enabled": true,
-      "delivery": "model",
-      "showJobs": true
-    },
-    "guard": {
-      "enabled": true,
-      "mode": "trusted",
-      "nonInteractive": "denyOnAsk"
-    },
-    "shell": {
-      "enabled": true,
-      "waitSeconds": 120,
-      "earlyServerReturn": false,
-      "maxLogMiB": 32
-    },
-    "search": {
-      "enabled": true,
-      "expose": "off",
-      "limit": 50,
-      "perFile": 5
-    },
-    "adaptive-edit": {
-      "enabled": true,
-      "format": "native",
-      "fuzzy": false
-    },
-    "context": {
-      "enabled": true,
-      "mode": "shadow",
-      "lookback": 8,
-      "leadTurns": 3,
-      "minSavedTurns": 2,
-      "maxBatchesPerEpoch": 1
-    },
-    "web": {
-      "enabled": false,
-      "backend": "existing",
-      "maxResults": 5
-    },
-    "subagents": {
-      "enabled": true,
-      "parallel": 2,
-      "inheritAgents": true,
-      "personas": [
-        "explorer",
-        "reviewer"
-      ]
-    }
-  },
-  "profiles": {
-    "example-provider/example-model": {
-      "adaptive-edit": {
-        "format": "replace"
-      },
-      "search": {
-        "expose": "direct"
-      }
-    }
-  }
-}
+```text
+~/.pi/agent/epicy/
+  telemetry.json      { "enabled": true, "retentionDays": 14 }
+  guard.json          { "mode": "trusted", "nonInteractive": "denyOnAsk" }
+  adaptive-edit.json  { "format": "native", "profiles": { "example-provider/example-model": { "format": "replace" } } }
 ```
 
 ### プラグイン間の通信

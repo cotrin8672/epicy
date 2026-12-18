@@ -111,12 +111,15 @@ export function resolvePersona(
   const persona = Object.hasOwn(PERSONAS, name) ? PERSONAS[name] : undefined
   if (!persona) return { ok: false, reason: `unknown persona "${name}"` }
   if (!config.personas.includes(name))
-    return { ok: false, reason: `"${name}" is not listed in plugins.subagents.personas` }
+    return { ok: false, reason: `"${name}" is not listed in the personas of epicy/subagents.json` }
 
   if (persona.tools === "web") {
     const wanted = config.webTools ?? DEFAULT_WEB_TOOLS
     if (wanted.length === 0)
-      return { ok: false, reason: "set plugins.subagents.webTools to web search and fetch tools" }
+      return {
+        ok: false,
+        reason: "set webTools in epicy/subagents.json to web search and fetch tools",
+      }
     const local = wanted.filter(
       (tool) =>
         READ_ONLY.includes(tool) || NOT_WEB.includes(tool) || FORBIDDEN_TOOLS.includes(tool),

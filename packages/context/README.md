@@ -31,18 +31,16 @@ growth per turn, S = tokens old tool results could free):
 - Each decision is stored as a session entry that is never sent to the model, and emitted as
   `harness.v1.context` / `harness.v1.mask` for telemetry and meter. `/hcontext` shows the last one.
 
+`~/.pi/agent/epicy/context.json`:
+
 ```json
 {
-  "plugins": {
-    "context": {
-      "enabled": true,
-      "mode": "shadow",
-      "lookback": 8,
-      "leadTurns": 3,
-      "minSavedTurns": 2,
-      "maxBatchesPerEpoch": 1
-    }
-  }
+  "enabled": true,
+  "mode": "shadow",
+  "lookback": 8,
+  "leadTurns": 3,
+  "minSavedTurns": 2,
+  "maxBatchesPerEpoch": 1
 }
 ```
 

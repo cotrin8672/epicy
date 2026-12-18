@@ -1,0 +1,16 @@
+{
+  "enabled": true,
+  "parallel": 2,
+  "inheritAgents": true,
+  "personas": [
+    "explorer",
+    "reviewer"
+  ],
+  "maxTurns": 20,
+  "maxSeconds": 180,
+  "webTools": [
+    "web_search",
+    "web_fetch",
+    "web_find"
+  ]
+}

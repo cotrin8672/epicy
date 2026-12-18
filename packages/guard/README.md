@@ -26,25 +26,23 @@ pi install npm:@epicy/guard
 - `network.fetch` denies local network, local hostnames and cloud metadata in both modes; only
   public HTTPS URLs without credentials pass. DNS results are checked again by `@epicy/web` before
   each connection.
-- Settings are read from `~/.pi/agent/harness.json` only: a project file can never relax the guard.
-- An invalid `plugins.guard` section denies every tool call instead of turning the guard off.
+- Settings are read from `~/.pi/agent/epicy/guard.json` only: a project file can never relax the guard.
+- An invalid `guard.json` denies every tool call instead of turning the guard off.
 - Paths are resolved through symlinks/junctions; comparison ignores case on Windows. A path that
   cannot be resolved is denied.
 - Without a UI (print/JSON mode) every "ask" is a deny. An approval covers one call only.
 - `/hguard` shows the effective settings.
 
+`~/.pi/agent/epicy/guard.json`:
+
 ```json
 {
-  "plugins": {
-    "guard": {
-      "enabled": true,
-      "mode": "trusted",
-      "nonInteractive": "denyOnAsk",
-      "roots": [],
-      "allowTools": [],
-      "web": { "searchHosts": [], "fetchHosts": [] }
-    }
-  }
+  "enabled": true,
+  "mode": "trusted",
+  "nonInteractive": "denyOnAsk",
+  "roots": [],
+  "allowTools": [],
+  "web": { "searchHosts": [], "fetchHosts": [] }
 }
 ```
 

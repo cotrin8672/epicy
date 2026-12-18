@@ -1,6 +1,6 @@
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/compat"
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
-import { createPiHarness, type PiHarness } from "@internal/testing"
+import { createPiHarness, type PiHarness, pluginConfig } from "@internal/testing"
 import { Type } from "typebox"
 import { afterEach, expect, it } from "vitest"
 import subagents from "../src/index.ts"
@@ -31,7 +31,7 @@ it("runs in-process: isolated context, persona tools, AGENTS.md once, parent too
     files: {
       "a.txt": "alpha",
       "AGENTS.md": "project rule unique-rule-42",
-      "harness.json": config(),
+      ...pluginConfig(config()),
     },
     responses: [
       fauxAssistantMessage(spawnCall("explorer", "find the parser")),
@@ -67,12 +67,14 @@ it("Guard still gates every nested child tool call (cannot read .env)", async ()
     files: {
       ".env": "TOKEN=secret-env-value",
       "a.txt": "alpha",
-      "harness.json": JSON.stringify({
-        plugins: {
-          guard: { enabled: true, mode: "restricted", nonInteractive: "denyOnAsk" },
-          subagents: { personas: ["explorer"] },
-        },
-      }),
+      ...pluginConfig(
+        JSON.stringify({
+          plugins: {
+            guard: { enabled: true, mode: "restricted", nonInteractive: "denyOnAsk" },
+            subagents: { personas: ["explorer"] },
+          },
+        }),
+      ),
     },
     responses: [
       fauxAssistantMessage(spawnCall("explorer", "read .env")),
@@ -92,7 +94,7 @@ it("Guard still gates every nested child tool call (cannot read .env)", async ()
 it("uses parent read tool through the nested pipeline and returns the file content to the child", async () => {
   h = await createPiHarness({
     extensions: [subagents],
-    files: { "a.txt": "alpha-value", "harness.json": config() },
+    files: { "a.txt": "alpha-value", ...pluginConfig(config()) },
     responses: [
       fauxAssistantMessage(spawnCall("explorer", "read a.txt")),
       fauxAssistantMessage(fauxToolCall("read", { path: "a.txt" })),
@@ -121,7 +123,7 @@ it("web_searcher needs both a search and a fetch capability and gets no AGENTS.m
     extensions: [tools, subagents],
     files: {
       "AGENTS.md": "web-persona-must-not-see",
-      "harness.json": config({ personas: ["web_searcher"] }),
+      ...pluginConfig(config({ personas: ["web_searcher"] })),
     },
     responses: [
       fauxAssistantMessage(spawnCall("web_searcher", "compare specs")),
@@ -149,7 +151,7 @@ it("refuses web_searcher when only one capability is available", async () => {
     })
   h = await createPiHarness({
     extensions: [onlySearch, subagents],
-    files: { "harness.json": config({ personas: ["web_searcher"] }) },
+    files: { ...pluginConfig(config({ personas: ["web_searcher"] })) },
     responses: [fauxAssistantMessage(spawnCall("web_searcher", "x")), fauxAssistantMessage("done")],
   })
   await h.session.prompt("go")
@@ -160,7 +162,7 @@ it("refuses web_searcher when only one capability is available", async () => {
 it("stops at maxTurns and returns the partial report", async () => {
   h = await createPiHarness({
     extensions: [subagents],
-    files: { "a.txt": "x", "harness.json": config({ maxTurns: 1 }) },
+    files: { "a.txt": "x", ...pluginConfig(config({ maxTurns: 1 })) },
     responses: [
       fauxAssistantMessage(spawnCall("explorer", "explore")),
       fauxAssistantMessage([
@@ -178,7 +180,7 @@ it("stops at maxTurns and returns the partial report", async () => {
 it("cancelling the parent aborts the child and returns cancelled without retrying", async () => {
   h = await createPiHarness({
     extensions: [subagents],
-    files: { "harness.json": config() },
+    files: { ...pluginConfig(config()) },
     responses: [
       fauxAssistantMessage(spawnCall("explorer", "wait")),
       async () => {
@@ -196,7 +198,7 @@ it("cancelling the parent aborts the child and returns cancelled without retryin
 it("/hagents shows personas and queue without a model request", async () => {
   h = await createPiHarness({
     extensions: [subagents],
-    files: { "harness.json": config() },
+    files: { ...pluginConfig(config()) },
     responses: [fauxAssistantMessage("done")],
   })
   await h.session.prompt("/hagents")
@@ -207,7 +209,7 @@ it("/hagents shows personas and queue without a model request", async () => {
 it("returns partial with collected notes when a tool-only child hits maxTurns", async () => {
   h = await createPiHarness({
     extensions: [subagents],
-    files: { "a.txt": "alpha-value", "harness.json": config({ maxTurns: 1 }) },
+    files: { "a.txt": "alpha-value", ...pluginConfig(config({ maxTurns: 1 })) },
     responses: [
       fauxAssistantMessage(spawnCall("explorer", "explore")),
       fauxAssistantMessage(fauxToolCall("read", { path: "a.txt" })),
