@@ -1,0 +1,40 @@
+name: Release
+
+# Publishes packages whose package.json version is not on npm yet. Bump a version (pnpm change /
+# pnpm version -r) and merge to main to release it. Uses npm trusted publishing: no npm token.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false # never cancel a publish half-way
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing (OIDC)
+    steps:
+      # shortcut: actions are pinned to major tags; pin to reviewed commit SHAs.
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26.15.0
+          registry-url: https://registry.npmjs.org
+      - run: npm --version # trusted publishing needs npm >= 11.5.1
+      - run: sudo apt-get install -y ripgrep
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm -r run build
+      - run: pnpm check:pack
+      - run: pnpm check:dist
+      - run: node tooling/publish/index.ts
