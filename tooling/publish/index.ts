@@ -36,7 +36,9 @@ for (const dir of readdirSync("packages")) {
     const stderr = String((error as { stderr?: unknown }).stderr)
     process.stderr.write(stderr)
     // `npm view` reads a lagging CDN, so a version published moments ago can look missing.
-    if (!stderr.includes("cannot publish over the previously published versions")) throw error
+    // npm also answers E409 "previously staged" while it is still processing a fresh publish.
+    if (!/cannot publish over (the )?previously (published|staged) version/i.test(stderr))
+      throw error
     console.log(`skip ${name}@${version} (already on npm)`)
   }
 }
