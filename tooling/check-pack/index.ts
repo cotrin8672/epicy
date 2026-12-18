@@ -1,4 +1,4 @@
-// Packs every packages/pi-* and checks the tarball the way npm users will receive it (plan ch.15).
+// Packs every packages/* and checks the tarball the way npm users will receive it (plan ch.15).
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs"
@@ -13,7 +13,7 @@ const isHost = (name: string) => name.startsWith("@earendil-works/") || name ===
 rmSync(artifacts, { recursive: true, force: true })
 mkdirSync(artifacts)
 
-const names = readdirSync("packages").filter((name) => name.startsWith("pi-"))
+const names = readdirSync("packages")
 assert(names.length > 0, "no packages found")
 
 for (const name of names) {

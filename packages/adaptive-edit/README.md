@@ -1,11 +1,11 @@
 <p align="center"><img src="https://raw.githubusercontent.com/cotrin8672/epicy/main/docs/assets/epicy.svg" width="120" alt="epicy"></p>
 
-# @epicy/pi-adaptive-edit
+# @epicy/adaptive-edit
 
 One edit format per model, and no edits on top of changes the model has not seen.
 
 ```sh
-pi install npm:@epicy/pi-adaptive-edit
+pi install npm:@epicy/adaptive-edit
 ```
 
 - `"format": "native"` (default): nothing changes, Pi's own `edit` and `write` are used.

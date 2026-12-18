@@ -1,7 +1,7 @@
 {
-  "name": "@epicy/pi-guard",
+  "name": "@epicy/context",
   "version": "0.1.0",
-  "description": "Allow, confirm or deny Pi tool calls with the same limits for direct and nested calls",
+  "description": "Shadow-mode decisions on when trimming old tool results would delay Pi compaction",
   "keywords": [
     "pi-package"
   ],
@@ -9,7 +9,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/cotrin8672/epicy.git",
-    "directory": "packages/pi-guard"
+    "directory": "packages/context"
   },
   "files": [
     "dist",

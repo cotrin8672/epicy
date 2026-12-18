@@ -1,12 +1,12 @@
 <p align="center"><img src="https://raw.githubusercontent.com/cotrin8672/epicy/main/docs/assets/epicy.svg" width="120" alt="epicy"></p>
 
-# @epicy/pi-context
+# @epicy/context
 
 Measures, in long sessions, when trimming old tool results would usefully delay Pi's compaction.
 This release is **shadow mode only**: it decides and records, and never changes what the model sees.
 
 ```sh
-pi install npm:@epicy/pi-context
+pi install npm:@epicy/context
 ```
 
 At the end of every turn (W = context window, R = reserve tokens, U = tokens used, G = recent

@@ -1,11 +1,11 @@
 <p align="center"><img src="https://raw.githubusercontent.com/cotrin8672/epicy/main/docs/assets/epicy.svg" width="120" alt="epicy"></p>
 
-# @epicy/pi-shell
+# @epicy/shell
 
 The model keeps one `bash` tool, and long builds (cargo, Julia, test suites) no longer block it.
 
 ```sh
-pi install npm:@epicy/pi-shell
+pi install npm:@epicy/shell
 ```
 
 `bash({ command, wait_s?, cwd? })` waits up to `wait_s` seconds (default `waitSeconds`, 120). A
@@ -24,7 +24,7 @@ idle — in the TUI and with the next message. It never starts a model turn by i
 - Sets `GIT_TERMINAL_PROMPT=0`, `PAGER=cat`, `GIT_PAGER=cat`, `NO_COLOR=1`.
 - Keeps the head and tail of each job's output within `maxLogMiB` and writes it to
   `~/.pi/agent/epicy/shell/<session>/<jobId>.log`.
-- `/hjobs` lists the jobs. `@epicy/pi-meter` shows the running count.
+- `/hjobs` lists the jobs. `@epicy/meter` shows the running count.
 
 ```json
 {

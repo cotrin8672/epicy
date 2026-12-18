@@ -1,12 +1,12 @@
 <p align="center"><img src="https://raw.githubusercontent.com/cotrin8672/epicy/main/docs/assets/epicy.svg" width="120" alt="epicy"></p>
 
-# @epicy/pi-guard
+# @epicy/guard
 
 Checks every tool call before it runs — including calls made by other tools (Code Mode) — and
 allows, asks or denies it.
 
 ```sh
-pi install npm:@epicy/pi-guard
+pi install npm:@epicy/guard
 ```
 
 | Call                                                    | trusted                                   | restricted |

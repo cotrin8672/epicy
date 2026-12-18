@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs"
 import { defineConfig } from "vitest/config"
 
-// One vitest project per package or lib, named after its directory: `vitest run --project pi-meter`.
+// One vitest project per package or lib, named after its directory: `vitest run --project meter`.
 const projects = ["packages", "libs"].flatMap((parent) =>
   readdirSync(parent, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())

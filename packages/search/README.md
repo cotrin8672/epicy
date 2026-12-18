@@ -1,12 +1,12 @@
 <p align="center"><img src="https://raw.githubusercontent.com/cotrin8672/epicy/main/docs/assets/epicy.svg" width="120" alt="epicy"></p>
 
-# @epicy/pi-search
+# @epicy/search
 
 A short `search({ pattern, path?, glob? })` tool backed by ripgrep. One busy file cannot fill the
 result: every file gets one line before any file gets a second.
 
 ```sh
-pi install npm:@epicy/pi-search
+pi install npm:@epicy/search
 ```
 
 - Content search only; file names stay with Pi's built-in `find`.

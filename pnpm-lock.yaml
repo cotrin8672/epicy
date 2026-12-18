@@ -306,7 +306,7 @@ importers:
 
   libs/testing: {}
 
-  packages/pi-adaptive-edit:
+  packages/adaptive-edit:
     dependencies:
       '@earendil-works/pi-coding-agent':
         specifier: '*'
@@ -325,7 +325,7 @@ importers:
         specifier: workspace:*
         version: link:../../libs/testing
 
-  packages/pi-context:
+  packages/context:
     dependencies:
       '@earendil-works/pi-coding-agent':
         specifier: '*'
@@ -344,7 +344,7 @@ importers:
         specifier: workspace:*
         version: link:../../libs/testing
 
-  packages/pi-guard:
+  packages/guard:
     dependencies:
       '@earendil-works/pi-coding-agent':
         specifier: '*'
@@ -363,7 +363,7 @@ importers:
         specifier: workspace:*
         version: link:../../libs/testing
 
-  packages/pi-meter:
+  packages/meter:
     dependencies:
       '@earendil-works/pi-coding-agent':
         specifier: '*'
@@ -382,7 +382,7 @@ importers:
         specifier: workspace:*
         version: link:../../libs/testing
 
-  packages/pi-search:
+  packages/search:
     dependencies:
       '@earendil-works/pi-coding-agent':
         specifier: '*'
@@ -401,7 +401,7 @@ importers:
         specifier: workspace:*
         version: link:../../libs/testing
 
-  packages/pi-shell:
+  packages/shell:
     dependencies:
       '@earendil-works/pi-coding-agent':
         specifier: '*'
@@ -420,7 +420,7 @@ importers:
         specifier: workspace:*
         version: link:../../libs/testing
 
-  packages/pi-subagents:
+  packages/subagents:
     dependencies:
       '@earendil-works/pi-coding-agent':
         specifier: '*'
@@ -442,7 +442,7 @@ importers:
         specifier: workspace:*
         version: link:../../libs/testing
 
-  packages/pi-telemetry:
+  packages/telemetry:
     dependencies:
       '@earendil-works/pi-coding-agent':
         specifier: '*'
@@ -461,7 +461,7 @@ importers:
         specifier: workspace:*
         version: link:../../libs/testing
 
-  packages/pi-web:
+  packages/web:
     dependencies:
       '@earendil-works/pi-coding-agent':
         specifier: '*'

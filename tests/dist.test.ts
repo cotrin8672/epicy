@@ -6,7 +6,7 @@ import { createPiHarness } from "@internal/testing"
 import { expect, it } from "vitest"
 
 // Runs after `pnpm -r run build`: the bundled dist (what npm users get) must load in a real Pi.
-const packages = readdirSync("packages").filter((name) => name.startsWith("pi-"))
+const packages = readdirSync("packages")
 
 it.each(packages)("%s/dist/index.js loads in a real Pi session", async (name) => {
   const module = (await import(pathToFileURL(`packages/${name}/dist/index.js`).href)) as {

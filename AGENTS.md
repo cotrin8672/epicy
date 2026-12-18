@@ -1,6 +1,6 @@
 # epicy — agent and contributor rules
 
-Pi coding-agent extensions. One pnpm workspace, nine packages published separately as `@epicy/pi-*`.
+Pi coding-agent extensions. One pnpm workspace, nine packages published separately as `@epicy/*`.
 The design plan lives in `docs/plan/` (Japanese). Read the chapter for the package you touch.
 
 ## Principles
@@ -13,15 +13,15 @@ The design plan lives in `docs/plan/` (Japanese). Read the chapter for the packa
 
 ## Layout
 
-| Path                         | Role                                                                                |
-| ---------------------------- | ----------------------------------------------------------------------------------- |
-| `packages/pi-*/src/index.ts` | Pi wiring only: register tools/commands/hooks, read config                          |
-| `packages/pi-*/src/domain/`  | Pure logic, no Pi import, no I/O. Most tests target this                            |
-| `packages/pi-*/test/`        | `*.test.ts` (unit/property) and `*.contract.test.ts` (real Pi runtime)              |
-| `libs/config`                | `harness.json` loading, merge, validation (private, bundled into each package)      |
-| `libs/contracts`             | Cross-plugin `pi.events` types (private, bundled)                                   |
-| `libs/testing`               | Real Pi session with a scripted faux model for contract tests (private, tests only) |
-| `tooling/check-pack`         | Verifies packed tarballs                                                            |
+| Path                      | Role                                                                                |
+| ------------------------- | ----------------------------------------------------------------------------------- |
+| `packages/*/src/index.ts` | Pi wiring only: register tools/commands/hooks, read config                          |
+| `packages/*/src/domain/`  | Pure logic, no Pi import, no I/O. Most tests target this                            |
+| `packages/*/test/`        | `*.test.ts` (unit/property) and `*.contract.test.ts` (real Pi runtime)              |
+| `libs/config`             | `harness.json` loading, merge, validation (private, bundled into each package)      |
+| `libs/contracts`          | Cross-plugin `pi.events` types (private, bundled)                                   |
+| `libs/testing`            | Real Pi session with a scripted faux model for contract tests (private, tests only) |
+| `tooling/check-pack`      | Verifies packed tarballs                                                            |
 
 ## Hard rules
 
@@ -54,7 +54,7 @@ The design plan lives in `docs/plan/` (Japanese). Read the chapter for the packa
 ```sh
 pnpm install
 pnpm check            # fmt:check + lint + typecheck + test (run before every commit)
-pnpm exec vitest run --project pi-meter
+pnpm exec vitest run --project meter
 pnpm -r run build && pnpm check:pack && pnpm check:dist
 pnpm coverage         # per-layer floors in vitest.config.ts
 pnpm mutation         # Stryker on src/domain, break threshold in stryker.config.json

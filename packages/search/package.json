@@ -1,7 +1,7 @@
 {
-  "name": "@epicy/pi-shell",
+  "name": "@epicy/search",
   "version": "0.1.0",
-  "description": "One bash tool for Pi that keeps long builds running as background jobs with bounded logs",
+  "description": "ripgrep search tool for Pi that spreads matches across files",
   "keywords": [
     "pi-package"
   ],
@@ -9,7 +9,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/cotrin8672/epicy.git",
-    "directory": "packages/pi-shell"
+    "directory": "packages/search"
   },
   "files": [
     "dist",

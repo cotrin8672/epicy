@@ -1,7 +1,7 @@
 {
-  "name": "@epicy/pi-subagents",
+  "name": "@epicy/guard",
   "version": "0.1.0",
-  "description": "spawn_subagent for Pi: read-only explorer, reviewer and web_searcher personas in a separate Pi process",
+  "description": "Allow, confirm or deny Pi tool calls with the same limits for direct and nested calls",
   "keywords": [
     "pi-package"
   ],
@@ -9,7 +9,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/cotrin8672/epicy.git",
-    "directory": "packages/pi-subagents"
+    "directory": "packages/guard"
   },
   "files": [
     "dist",
@@ -23,9 +23,6 @@
   },
   "scripts": {
     "build": "tsdown"
-  },
-  "dependencies": {
-    "p-limit": "7.3.3"
   },
   "devDependencies": {
     "@internal/config": "workspace:*",

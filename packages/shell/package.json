@@ -1,7 +1,7 @@
 {
-  "name": "@epicy/pi-adaptive-edit",
+  "name": "@epicy/shell",
   "version": "0.1.0",
-  "description": "One edit format per model for Pi, with edits refused when the file changed since it was read",
+  "description": "One bash tool for Pi that keeps long builds running as background jobs with bounded logs",
   "keywords": [
     "pi-package"
   ],
@@ -9,7 +9,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/cotrin8672/epicy.git",
-    "directory": "packages/pi-adaptive-edit"
+    "directory": "packages/shell"
   },
   "files": [
     "dist",

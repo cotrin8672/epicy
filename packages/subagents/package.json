@@ -1,7 +1,7 @@
 {
-  "name": "@epicy/pi-search",
+  "name": "@epicy/subagents",
   "version": "0.1.0",
-  "description": "ripgrep search tool for Pi that spreads matches across files",
+  "description": "spawn_subagent for Pi: read-only explorer, reviewer and web_searcher personas in a separate Pi process",
   "keywords": [
     "pi-package"
   ],
@@ -9,7 +9,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/cotrin8672/epicy.git",
-    "directory": "packages/pi-search"
+    "directory": "packages/subagents"
   },
   "files": [
     "dist",
@@ -23,6 +23,9 @@
   },
   "scripts": {
     "build": "tsdown"
+  },
+  "dependencies": {
+    "p-limit": "7.3.3"
   },
   "devDependencies": {
     "@internal/config": "workspace:*",

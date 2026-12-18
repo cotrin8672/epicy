@@ -1,7 +1,7 @@
 {
-  "name": "@epicy/pi-context",
+  "name": "@epicy/telemetry",
   "version": "0.1.0",
-  "description": "Shadow-mode decisions on when trimming old tool results would delay Pi compaction",
+  "description": "Anonymous local usage telemetry for Pi: tool time, outcomes and token totals per session",
   "keywords": [
     "pi-package"
   ],
@@ -9,7 +9,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/cotrin8672/epicy.git",
-    "directory": "packages/pi-context"
+    "directory": "packages/telemetry"
   },
   "files": [
     "dist",

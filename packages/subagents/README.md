@@ -1,20 +1,20 @@
 <p align="center"><img src="https://raw.githubusercontent.com/cotrin8672/epicy/main/docs/assets/epicy.svg" width="120" alt="epicy"></p>
 
-# @epicy/pi-subagents
+# @epicy/subagents
 
 `spawn_subagent({ agent, task, model?, thinking? })` hands one job to a persona running in a
 **separate Pi process** and returns its report. The child never sees this conversation — only the
 task — so exploration and research do not fill the parent's context.
 
 ```sh
-pi install npm:@epicy/pi-subagents
+pi install npm:@epicy/subagents
 ```
 
-| Persona        | Tools                                                   | Reports              |
-| -------------- | ------------------------------------------------------- | -------------------- |
-| `explorer`     | `read`, `grep`, `find`, `ls` (+ `search`)               | files and symbols    |
-| `reviewer`     | the same, read-only                                     | file, line, severity |
-| `web_searcher` | only `webTools` (e.g. `web_fetch` from `@epicy/pi-web`) | URL, version, date   |
+| Persona        | Tools                                                | Reports              |
+| -------------- | ---------------------------------------------------- | -------------------- |
+| `explorer`     | `read`, `grep`, `find`, `ls` (+ `search`)            | files and symbols    |
+| `reviewer`     | the same, read-only                                  | file, line, severity |
+| `web_searcher` | only `webTools` (e.g. `web_fetch` from `@epicy/web`) | URL, version, date   |
 
 - A persona only narrows the parent's active tools: never `bash`, `write`, `edit` or
   `spawn_subagent`. A child cannot start another child.

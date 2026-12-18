@@ -1,6 +1,6 @@
 <p align="center"><img src="https://raw.githubusercontent.com/cotrin8672/epicy/main/docs/assets/epicy.svg" width="120" alt="epicy"></p>
 
-# @epicy/pi-meter
+# @epicy/meter
 
 Lets the model see how much room it has left. After every turn that continues with tool results,
 one hidden line is added for the next model request:
@@ -10,11 +10,11 @@ one hidden line is added for the next model request:
 ```
 
 - `turn` and `elapsed` count from the start of the current request.
-- Unknown values are left out, never guessed. `jobs` appears only when `@epicy/pi-shell` reports it.
+- Unknown values are left out, never guessed. `jobs` appears only when `@epicy/shell` reports it.
 - It never starts an extra model request.
 
 ```sh
-pi install npm:@epicy/pi-meter
+pi install npm:@epicy/meter
 ```
 
 ## Commands

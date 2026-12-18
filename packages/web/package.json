@@ -1,7 +1,7 @@
 {
-  "name": "@epicy/pi-telemetry",
+  "name": "@epicy/web",
   "version": "0.1.0",
-  "description": "Anonymous local usage telemetry for Pi: tool time, outcomes and token totals per session",
+  "description": "HTTPS-only web_fetch for Pi: private addresses blocked, HTML to Markdown",
   "keywords": [
     "pi-package"
   ],
@@ -9,7 +9,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/cotrin8672/epicy.git",
-    "directory": "packages/pi-telemetry"
+    "directory": "packages/web"
   },
   "files": [
     "dist",
@@ -24,10 +24,14 @@
   "scripts": {
     "build": "tsdown"
   },
+  "dependencies": {
+    "turndown": "7.2.5"
+  },
   "devDependencies": {
     "@internal/config": "workspace:*",
     "@internal/contracts": "workspace:*",
-    "@internal/testing": "workspace:*"
+    "@internal/testing": "workspace:*",
+    "@types/turndown": "5.0.6"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",

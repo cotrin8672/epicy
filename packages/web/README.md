@@ -1,12 +1,12 @@
 <p align="center"><img src="https://raw.githubusercontent.com/cotrin8672/epicy/main/docs/assets/epicy.svg" width="120" alt="epicy"></p>
 
-# @epicy/pi-web
+# @epicy/web
 
 `web_fetch({ url })` for Pi: read one public web page safely. Web _search_ stays with whatever search
 tool or MCP server you already use — this package does not duplicate it.
 
 ```sh
-pi install npm:@epicy/pi-web
+pi install npm:@epicy/web
 ```
 
 - HTTPS only; URLs with credentials are refused. At most 100 KB per page, 10 s per fetch.
