@@ -1,6 +1,6 @@
 {
   "name": "@epicy/shell",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "One bash tool for Pi that keeps long builds running as background jobs with bounded logs",
   "keywords": [
     "pi-package"

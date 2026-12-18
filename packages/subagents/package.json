@@ -1,6 +1,6 @@
 {
   "name": "@epicy/subagents",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "spawn_subagent for Pi: in-process read-only explorer, reviewer and web_searcher personas",
   "keywords": [
     "pi-package"

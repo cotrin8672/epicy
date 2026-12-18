@@ -2,6 +2,10 @@
   dir: packages/adaptive-edit
   intents:
     - fair-trees-relax
+"@epicy/adaptive-edit@0.2.0":
+  dir: packages/adaptive-edit
+  intents:
+    - thin-turkeys-shake
 "@epicy/context@0.1.1":
   dir: packages/context
   intents:
@@ -10,6 +14,10 @@
   dir: packages/context
   intents:
     - quick-monkeys-rhyme
+"@epicy/context@0.3.0":
+  dir: packages/context
+  intents:
+    - weak-tables-beg
 "@epicy/guard@0.1.1":
   dir: packages/guard
   intents:
@@ -18,6 +26,10 @@
   dir: packages/guard
   intents:
     - little-tables-judge
+"@epicy/guard@0.3.0":
+  dir: packages/guard
+  intents:
+    - tidy-waves-refuse
 "@epicy/meter@0.1.1":
   dir: packages/meter
   intents:
@@ -26,14 +38,26 @@
   dir: packages/meter
   intents:
     - curvy-spoons-invent
+"@epicy/meter@0.3.0":
+  dir: packages/meter
+  intents:
+    - little-emus-unite
 "@epicy/search@0.1.1":
   dir: packages/search
   intents:
     - fair-trees-relax
+"@epicy/search@0.2.0":
+  dir: packages/search
+  intents:
+    - fair-rats-pull
 "@epicy/shell@0.1.1":
   dir: packages/shell
   intents:
     - fair-trees-relax
+"@epicy/shell@0.2.0":
+  dir: packages/shell
+  intents:
+    - warm-horses-change
 "@epicy/subagents@0.1.1":
   dir: packages/subagents
   intents:
@@ -42,6 +66,10 @@
   dir: packages/subagents
   intents:
     - lucky-cherries-listen
+"@epicy/subagents@0.3.0":
+  dir: packages/subagents
+  intents:
+    - purple-cooks-begin
 "@epicy/telemetry@0.1.1":
   dir: packages/telemetry
   intents:
@@ -50,6 +78,10 @@
   dir: packages/telemetry
   intents:
     - dry-seas-destroy
+"@epicy/telemetry@0.3.0":
+  dir: packages/telemetry
+  intents:
+    - spicy-eggs-dress
 "@epicy/web@0.1.1":
   dir: packages/web
   intents:
@@ -58,3 +90,7 @@
   dir: packages/web
   intents:
     - silent-seals-dig
+"@epicy/web@0.3.0":
+  dir: packages/web
+  intents:
+    - good-olives-obey

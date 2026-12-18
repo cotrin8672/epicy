@@ -1,6 +1,6 @@
 {
   "name": "@epicy/guard",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Allow, confirm or deny Pi tool calls by capability, with nested and web rules",
   "keywords": [
     "pi-package"
