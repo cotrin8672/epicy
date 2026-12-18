@@ -50,6 +50,10 @@
   dir: packages/search
   intents:
     - fair-rats-pull
+"@epicy/search@0.3.0":
+  dir: packages/search
+  intents:
+    - friendly-moons-shout
 "@epicy/shell@0.1.1":
   dir: packages/shell
   intents:
@@ -70,6 +74,10 @@
   dir: packages/subagents
   intents:
     - purple-cooks-begin
+"@epicy/subagents@0.4.0":
+  dir: packages/subagents
+  intents:
+    - kind-hounds-draw
 "@epicy/telemetry@0.1.1":
   dir: packages/telemetry
   intents:
@@ -94,3 +102,7 @@
   dir: packages/web
   intents:
     - good-olives-obey
+"@epicy/web@0.4.0":
+  dir: packages/web
+  intents:
+    - cool-donkeys-leave

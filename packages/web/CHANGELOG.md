@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+### Minor Changes
+
+- Enabled by default: installing the package is enough
+
 ## 0.3.0
 
 ### Minor Changes

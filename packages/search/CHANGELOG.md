@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+### Minor Changes
+
+- Expose the search tool by default (expose: off hides it)
+
 ## 0.2.0
 
 ### Minor Changes

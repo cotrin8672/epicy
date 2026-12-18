@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+### Minor Changes
+
+- Offer web_searcher by default; it stays unavailable until search and fetch tools exist
+
 ## 0.3.0
 
 ### Minor Changes
