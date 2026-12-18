@@ -98,6 +98,10 @@
   dir: packages/subagents
   intents:
     - chilly-lamps-remember
+"@epicy/subagents@0.4.2":
+  dir: packages/subagents
+  intents:
+    - weak-mails-clap
 "@epicy/telemetry@0.1.1":
   dir: packages/telemetry
   intents:
