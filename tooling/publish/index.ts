@@ -25,7 +25,8 @@ for (const dir of readdirSync("packages")) {
     continue
   }
   console.log(`publish ${name}@${version}`)
-  const tarball = join("artifacts", `epicy-${dir}-${version}.tgz`)
+  // "./" is required: npm reads "artifacts/x.tgz" as a GitHub "user/repo" shorthand.
+  const tarball = `./artifacts/epicy-${dir}-${version}.tgz`
   execFileSync("npm", ["publish", tarball, "--access", "public", "--ignore-scripts"], {
     stdio: "inherit",
   })
