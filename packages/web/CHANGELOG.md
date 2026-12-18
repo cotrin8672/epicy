@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+### Minor Changes
+
+- Real auth source in /web status and honest /web logout; per-query partial search results, 2 at a time, dedup, 429 cooldown; tagged ref ids that never resolve after /web clear; redirects checked by Guard
+
 ## 0.4.1
 
 ### Patch Changes

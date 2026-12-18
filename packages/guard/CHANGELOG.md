@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+### Minor Changes
+
+- Judge web_fetch({ref}) by the URL behind it; answer guard.check/guard.usable queries so other plugins never re-read guard.json
+
 ## 0.3.1
 
 ### Patch Changes

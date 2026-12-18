@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+
+### Minor Changes
+
+- providerPolicy (same-provider default, allowlist, any-authenticated): a persona can no longer move a child to another provider on its own; tool filtering asks Guard
+
 ## 0.5.0
 
 ### Minor Changes

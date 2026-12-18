@@ -38,6 +38,10 @@
   dir: packages/guard
   intents:
     - loud-ducks-wave
+"@epicy/guard@0.4.0":
+  dir: packages/guard
+  intents:
+    - kind-goats-nail
 "@epicy/meter@0.1.1":
   dir: packages/meter
   intents:
@@ -106,6 +110,10 @@
   dir: packages/subagents
   intents:
     - lazy-ravens-tan
+"@epicy/subagents@0.6.0":
+  dir: packages/subagents
+  intents:
+    - wide-walls-act
 "@epicy/telemetry@0.1.1":
   dir: packages/telemetry
   intents:
@@ -142,3 +150,7 @@
   dir: packages/web
   intents:
     - small-flowers-drum
+"@epicy/web@0.5.0":
+  dir: packages/web
+  intents:
+    - thin-worms-peel
