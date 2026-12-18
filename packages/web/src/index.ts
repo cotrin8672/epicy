@@ -36,7 +36,7 @@ const schema = Type.Object(
   { additionalProperties: false },
 )
 type Config = Static<typeof schema>
-const defaults: Config = { enabled: false, provider: "exa", maxResults: 5 }
+const defaults: Config = { enabled: true, provider: "exa", maxResults: 5 }
 
 /** Plan 4.8 limits: fetch budget and returned/read budgets are separate. */
 const TIMEOUT_MS = 10_000

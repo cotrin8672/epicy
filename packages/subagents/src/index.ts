@@ -40,7 +40,7 @@ const defaults: Config = {
   enabled: true,
   parallel: 2,
   inheritAgents: true,
-  personas: ["explorer", "reviewer"],
+  personas: ["explorer", "reviewer", "web_searcher"],
   maxTurns: MAX_TURNS,
   maxSeconds: MAX_SECONDS,
 }

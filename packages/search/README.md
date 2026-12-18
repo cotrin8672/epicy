@@ -14,7 +14,7 @@ pi install npm:@epicy/search
 - "No matches" is a normal result; a broken regex or unreadable path is an error with rg's message.
 - When rg stopped early or a file hit `perFile`, the result says "more may exist" instead of a total.
 - `rg` gets an argument array, never a shell string, so `-foo`, spaces and Japanese just work.
-- The tool appears only with `"expose": "direct"` and when `rg` is installed.
+- The tool appears when `rg` is installed; `"expose": "off"` hides it.
 
 ```json
 { "enabled": true, "expose": "direct", "limit": 50, "perFile": 5 }

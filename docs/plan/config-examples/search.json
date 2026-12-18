@@ -1,11 +1,6 @@
 {
   "enabled": true,
-  "expose": "off",
+  "expose": "direct",
   "limit": 50,
-  "perFile": 5,
-  "profiles": {
-    "example-provider/example-model": {
-      "expose": "direct"
-    }
-  }
+  "perFile": 5
 }

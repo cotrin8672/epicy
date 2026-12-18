@@ -279,3 +279,12 @@ it("enforces Guard's restricted fetchHosts on redirects", async () => {
   expect(toolResults()[0]).toContain("not in the configured fetch hosts")
   expect(calls).toEqual(["https://example.com/start"])
 })
+
+it("is enabled by default: installing the package is enough, no settings file needed", async () => {
+  h = await createPiHarness({
+    extensions: [web],
+    responses: [fauxAssistantMessage("done")],
+  })
+  const active = h.session.getActiveToolNames()
+  expect(active).toEqual(expect.arrayContaining(["web_search", "web_fetch", "web_find"]))
+})

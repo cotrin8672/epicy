@@ -4,7 +4,8 @@
   "inheritAgents": true,
   "personas": [
     "explorer",
-    "reviewer"
+    "reviewer",
+    "web_searcher"
   ],
   "maxTurns": 20,
   "maxSeconds": 180,

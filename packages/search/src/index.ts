@@ -14,7 +14,7 @@ const schema = Type.Object(
   { additionalProperties: false },
 )
 type Config = Static<typeof schema>
-const defaults: Config = { enabled: true, expose: "off", limit: 50, perFile: 5 }
+const defaults: Config = { enabled: true, expose: "direct", limit: 50, perFile: 5 }
 
 const parameters = Type.Object({
   pattern: Type.String({ description: "Regular expression to search for (ripgrep syntax)" }),

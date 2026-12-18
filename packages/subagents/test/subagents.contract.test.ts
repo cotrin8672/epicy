@@ -220,3 +220,26 @@ it("returns partial with collected notes when a tool-only child hits maxTurns", 
   expect(results()[0]?.text).toMatch(/^explorer: partial/)
   expect(results()[0]?.text).toContain("stopped at budget")
 })
+
+it("offers web_searcher by default once search and fetch tools exist", async () => {
+  const tools = (pi: ExtensionAPI) => {
+    for (const name of ["web_search", "web_fetch"])
+      pi.registerTool({
+        name,
+        label: name,
+        description: name,
+        parameters: Type.Object({}),
+        execute: async () => ({ content: [{ type: "text", text: "ok" }], details: undefined }),
+      })
+  }
+  h = await createPiHarness({
+    extensions: [tools, subagents],
+    responses: [
+      fauxAssistantMessage(spawnCall("web_searcher", "x")),
+      fauxAssistantMessage("summary: ok"),
+      fauxAssistantMessage("done"),
+    ],
+  })
+  await h.session.prompt("go")
+  expect(results()[0]?.text).toContain("web_searcher: completed")
+})

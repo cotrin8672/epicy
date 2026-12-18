@@ -20,7 +20,7 @@ pi install npm:@epicy/web
   never forwarded. Pages are framed as untrusted data in the tool result.
 - Limits: 2 MiB fetched, 10 s timeout, 5 redirects, 10 min search cache TTL, response length
   `short` / `medium` / `long` (1k / 3k / 6k tokens). `/web clear` drops caches and refs.
-- Off by default. Only `~/.pi/agent/epicy/web.json` can turn it on. Never replaces an existing
+- On as soon as it is installed; `"enabled": false` in `~/.pi/agent/epicy/web.json` (or `/web disable`) turns it off. Never replaces an existing
   `web_search`, `web_fetch` or `web_find` tool.
 
 `~/.pi/agent/epicy/web.json`:

@@ -72,3 +72,9 @@ it("is not registered while expose is off", async () => {
   expect(h.session.getActiveToolNames()).toContain("read")
   expect(h.session.getActiveToolNames()).not.toContain("search")
 })
+
+it("exposes the search tool by default when rg is installed", async () => {
+  h = await createPiHarness({ extensions: [search], responses: [fauxAssistantMessage("done")] })
+  await h.session.prompt("go")
+  expect(h.session.getActiveToolNames()).toContain("search")
+})

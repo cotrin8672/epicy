@@ -40,7 +40,7 @@ pi install npm:@epicy/subagents
   "maxTurns": 20,
   "maxSeconds": 180,
   "inheritAgents": true,
-  "personas": ["explorer", "reviewer"],
+  "personas": ["explorer", "reviewer", "web_searcher"],
   "webTools": ["web_search", "web_fetch", "web_find"]
 }
 ```
