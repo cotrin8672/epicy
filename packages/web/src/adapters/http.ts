@@ -9,7 +9,7 @@ import {
   htmlToMarkdown,
   type PageLink,
 } from "../domain/content.ts"
-import { isBlockedAddress, isBlockedHostname, parseAllowedUrl } from "../domain/url.ts"
+import { hostMatches, isBlockedAddress, isBlockedHostname, parseAllowedUrl } from "../domain/url.ts"
 
 export type FetchInit = {
   redirect?: "manual" | undefined
@@ -29,6 +29,8 @@ export type FetchDeps = {
   maxBytes: number
   signal?: AbortSignal | undefined
   now?: () => Date
+  /** Hosts allowed by the user's Guard policy; applied to the first URL and every redirect. */
+  allowedHosts?: readonly string[] | undefined
 }
 
 export const lookupAll: LookupLike = async (hostname) =>
@@ -107,8 +109,10 @@ export function createPinnedFetch(
             if (typeof value === "string") headers.set(key, value)
             else if (Array.isArray(value)) headers.set(key, value.join(", "))
           }
-          const body = Readable.toWeb(res.stream) as ReadableStream<Uint8Array>
-          resolve(new Response(body, { status: res.statusCode ?? 0, headers }))
+          const status = res.statusCode ?? 502
+          const nullBody = status === 204 || status === 205 || status === 304
+          const body = nullBody ? null : (Readable.toWeb(res.stream) as ReadableStream<Uint8Array>)
+          resolve(new Response(body, { status, headers }))
         },
       )
       req.on("error", reject)
@@ -125,6 +129,10 @@ export async function fetchPage(rawUrl: string, deps: FetchDeps): Promise<Fetche
   let url = requested
 
   for (let hop = 0; ; hop++) {
+    const host = url.hostname.replace(/^\[(.*)\]$/, "$1")
+    if (deps.allowedHosts !== undefined && !hostMatches(host, deps.allowedHosts)) {
+      throw new Error(`host is not in the configured fetch hosts`)
+    }
     const address = await assertPublicHost(url, deps.lookup)
     const response = await deps.fetch(url.href, { redirect: "manual", signal, address })
     const location = response.headers.get("location")

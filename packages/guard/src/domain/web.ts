@@ -9,6 +9,9 @@ for (const [net, bits] of [
   ["169.254.0.0", 16],
   ["172.16.0.0", 12],
   ["192.168.0.0", 16],
+  ["198.18.0.0", 15],
+  ["224.0.0.0", 4],
+  ["240.0.0.0", 4],
 ] as const) {
   blocked.addSubnet(net, bits, "ipv4")
 }
@@ -17,6 +20,11 @@ for (const [net, bits] of [
   ["::1", 128],
   ["fc00::", 7],
   ["fe80::", 10],
+  ["::", 96],
+  ["64:ff9b::", 96],
+  ["64:ff9b:1::", 48],
+  ["2001::", 32],
+  ["2002::", 16],
 ] as const) {
   blocked.addSubnet(net, bits, "ipv6")
 }
@@ -50,14 +58,20 @@ const METADATA_HOSTS = new Set([
   "fd00:ec2::254",
 ])
 
+function normalizeHost(host: string): string {
+  return host
+    .toLowerCase()
+    .replace(/^\[(.*)\]$/, "$1")
+    .replace(/\.+$/, "")
+}
+
 export function isCloudMetadataHost(host: string): boolean {
-  const lower = host.toLowerCase().replace(/^\[(.*)\]$/, "$1")
-  return METADATA_HOSTS.has(lower)
+  return METADATA_HOSTS.has(normalizeHost(host))
 }
 
 /** Local-network names and addresses that must never be fetched, in either mode. */
 export function isLocalNetworkHost(host: string): boolean {
-  const lower = host.toLowerCase().replace(/^\[(.*)\]$/, "$1")
+  const lower = normalizeHost(host)
   return (
     lower === "localhost" ||
     LOCAL_SUFFIXES.some((suffix) => lower.endsWith(suffix)) ||
@@ -76,7 +90,7 @@ export function parseWebUrl(raw: string): ParsedWebUrl | undefined {
     return undefined
   }
   if (url.protocol !== "https:" || url.username !== "" || url.password !== "") return undefined
-  return { host: url.hostname.toLowerCase().replace(/^\[(.*)\]$/, "$1"), url: url.href }
+  return { host: normalizeHost(url.hostname), url: url.href }
 }
 
 /** Exact host, any subdomain of a listed host, or "*". */
@@ -84,7 +98,7 @@ export function hostMatches(host: string, listed: readonly string[] | undefined)
   if (!listed) return false
   const lower = host.toLowerCase()
   return listed.some((entry) => {
-    const allowed = entry.toLowerCase()
+    const allowed = normalizeHost(entry)
     return allowed === "*" || lower === allowed || lower.endsWith(`.${allowed}`)
   })
 }

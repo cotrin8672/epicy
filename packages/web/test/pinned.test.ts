@@ -87,6 +87,17 @@ describe("createPinnedFetch", () => {
     expect(one).toEqual(["93.184.216.34", 4])
   })
 
+  it("handles null-body statuses 204 and 304 without a stream", async () => {
+    for (const status of [204, 304]) {
+      const fetch = createPinnedFetch(fakeRequest({ status }).fn)
+      const response = await fetch("https://example.com/", {
+        signal: new AbortController().signal,
+      })
+      expect(response.status).toBe(status)
+      expect(await response.text()).toBe("")
+    }
+  })
+
   it("rejects non-IP pinned addresses and request errors", async () => {
     const { fn } = fakeRequest()
     const fetch = createPinnedFetch(fn)

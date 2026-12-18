@@ -1,6 +1,12 @@
 import * as fc from "fast-check"
 import { describe, expect, it } from "vitest"
-import { isBlockedAddress, parseAllowedUrl } from "../src/domain/url.ts"
+import {
+  hostMatches,
+  isBlockedAddress,
+  isBlockedHostname,
+  mappedIPv4,
+  parseAllowedUrl,
+} from "../src/domain/url.ts"
 
 describe("parseAllowedUrl", () => {
   it("accepts https", async () => {
@@ -37,6 +43,13 @@ describe("isBlockedAddress", () => {
     "::FFFF:192.168.1.1",
     "::ffff:7f00:1",
     "not-an-ip",
+    "198.18.0.1",
+    "224.0.0.1",
+    "240.0.0.1",
+    "64:ff9b::a00:1",
+    "::7f00:1",
+    "2001::1",
+    "2002:7f00:1::",
   ])("blocks %s", (address) => {
     expect(isBlockedAddress(address)).toBe(true)
   })
@@ -85,5 +98,32 @@ describe("isBlockedAddress properties", () => {
         },
       ),
     )
+  })
+})
+
+describe("hostMatches", () => {
+  it("matches exact hosts, subdomains, wildcard and ignores trailing dots/case", () => {
+    expect(hostMatches("example.com", ["example.com"])).toBe(true)
+    expect(hostMatches("docs.example.com", ["example.com"])).toBe(true)
+    expect(hostMatches("Docs.Example.COM", ["EXAMPLE.com"])).toBe(true)
+    expect(hostMatches("example.com.", ["example.com"])).toBe(true)
+    expect(hostMatches("evil-example.com", ["example.com"])).toBe(false)
+    expect(hostMatches("anything", ["*"])).toBe(true)
+    expect(hostMatches("anything", ["*."])).toBe(true)
+    expect(hostMatches("x", undefined)).toBe(false)
+    expect(hostMatches("x", [])).toBe(false)
+  })
+})
+
+describe("hostname and mapped address helpers", () => {
+  it("blocks bracketed/trailing-dot metadata and local names, and maps IPv4-in-IPv6", () => {
+    expect(isBlockedHostname("metadata.google.internal.")).toBe(true)
+    expect(isBlockedHostname("[::1]")).toBe(true)
+    expect(isBlockedHostname("x[::1]")).toBe(false)
+    expect(isBlockedHostname("[example.com]")).toBe(false)
+    expect(mappedIPv4("::ffff:127.0.0.1")).toBe("127.0.0.1")
+    expect(mappedIPv4("::ffff:7f00:1")).toBe("127.0.0.1")
+    expect(mappedIPv4("x::ffff:127.0.0.1")).toBeUndefined()
+    expect(mappedIPv4("::ffff:abcd")).toBeUndefined()
   })
 })

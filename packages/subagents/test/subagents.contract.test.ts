@@ -203,3 +203,18 @@ it("/hagents shows personas and queue without a model request", async () => {
   expect(h.faux.state.callCount).toBe(0)
   expect(h.errors).toEqual([])
 })
+
+it("returns partial with collected notes when a tool-only child hits maxTurns", async () => {
+  h = await createPiHarness({
+    extensions: [subagents],
+    files: { "a.txt": "alpha-value", "harness.json": config({ maxTurns: 1 }) },
+    responses: [
+      fauxAssistantMessage(spawnCall("explorer", "explore")),
+      fauxAssistantMessage(fauxToolCall("read", { path: "a.txt" })),
+      fauxAssistantMessage("done"),
+    ],
+  })
+  await h.session.prompt("go")
+  expect(results()[0]?.text).toMatch(/^explorer: partial/)
+  expect(results()[0]?.text).toContain("stopped at budget")
+})

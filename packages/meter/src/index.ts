@@ -23,6 +23,10 @@ export default function meter(pi: ExtensionAPI) {
   let turn = 0
   let previousTokens: number | null = null
   let growth: number[] = []
+  let liveCtx: ExtensionContext | undefined
+  let lastUsed: number | null = null
+  let lastWindow: number | undefined
+  let peakAgents: { running: number; max: number } | undefined
   const appended = new Set<string>() // messageEntryIds that already got a meter
   let unsubscribes: (() => void)[] = []
 
@@ -49,6 +53,13 @@ export default function meter(pi: ExtensionAPI) {
         if (!scope || !sameScope(event, scope)) return
         if (agents && event.seq <= agents.seq) return
         agents = event
+        if (event.running > 0)
+          peakAgents = {
+            running: Math.max(peakAgents?.running ?? 0, event.running),
+            max: event.max,
+          }
+        if (delivery === "tui" && liveCtx)
+          liveCtx.ui.setStatus(CUSTOM_TYPE, render(liveCtx, lastUsed, lastWindow))
       }),
     ]
     const result = loadConfig(ctx, "meter", schema, defaults)
@@ -56,8 +67,12 @@ export default function meter(pi: ExtensionAPI) {
     config = result.config
     delivery = config?.enabled ? config.delivery : "off"
     scope = scopeFrom(ctx)
+    liveCtx = ctx
     jobs = undefined
     agents = undefined
+    peakAgents = undefined
+    lastUsed = null
+    lastWindow = undefined
     appended.clear()
     resetGrowth()
     if (config?.showJobs) {
@@ -68,10 +83,12 @@ export default function meter(pi: ExtensionAPI) {
 
   pi.on("model_select", resetGrowth)
   pi.on("session_tree", resetGrowth)
+  pi.on("session_compact", resetGrowth)
 
   pi.on("before_agent_start", () => {
     requestStartedAt = Date.now()
     turn = 0
+    peakAgents = undefined
   })
 
   pi.on("turn_end", (event, ctx) => {
@@ -81,8 +98,12 @@ export default function meter(pi: ExtensionAPI) {
     if (used !== null && previousTokens !== null)
       growth = [...growth, used - previousTokens].slice(-8)
     previousTokens = used
+    liveCtx = ctx
+    lastUsed = used
+    lastWindow = usage?.contextWindow
     if (delivery === "off") return
     const text = render(ctx, used, usage?.contextWindow)
+    peakAgents = undefined
     if (delivery === "tui") {
       ctx.ui.setStatus(CUSTOM_TYPE, text)
       return
@@ -119,7 +140,7 @@ export default function meter(pi: ExtensionAPI) {
     used: number | null,
     contextWindow: number | undefined,
   ): string {
-    const compaction = pi.getSettings().compaction
+    const compaction = resolveCompaction(pi, ctx)
     const window = contextWindow ?? ctx.model?.contextWindow
     const turnsRemaining = nearCompaction({
       usedTokens: used,
@@ -131,7 +152,9 @@ export default function meter(pi: ExtensionAPI) {
     const agentsInfo =
       agents && (agents.running > 0 || agents.queued > 0)
         ? { running: agents.running, max: agents.max }
-        : undefined
+        : delivery === "model"
+          ? peakAgents
+          : undefined
     return formatMeter({
       tokens: used,
       contextWindow: window,
@@ -142,4 +165,22 @@ export default function meter(pi: ExtensionAPI) {
       turnsRemaining,
     })
   }
+}
+
+type CompactionSettings = {
+  enabled?: boolean | undefined
+  reserveTokens?: number | undefined
+}
+
+/** Resolve Pi's compaction settings including per-model overrides (same as @epicy/context). */
+function resolveCompaction(
+  pi: ExtensionAPI,
+  ctx: ExtensionContext,
+): CompactionSettings | undefined {
+  const compaction = pi.getSettings().compaction as
+    | (CompactionSettings & { modelOverrides?: Record<string, CompactionSettings | undefined> })
+    | undefined
+  const key = ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : undefined
+  const override = key ? compaction?.modelOverrides?.[key] : undefined
+  return override ? { ...compaction, ...override } : compaction
 }

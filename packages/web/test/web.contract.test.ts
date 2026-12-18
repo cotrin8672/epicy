@@ -209,3 +209,68 @@ it("/web status, provider, clear and logout need no model request", async () => 
   await h.session.prompt("/web logout")
   expect(h.faux.state.callCount).toBe(0)
 })
+
+it("/web disable refuses to overwrite an invalid harness.json", async () => {
+  h = await createPiHarness({
+    extensions: [createWeb({ fetch: fakeInternet().fetch, lookup: async () => ["93.184.216.34"] })],
+    files: { "harness.json": "{broken" },
+    responses: [fauxAssistantMessage("done")],
+  })
+  await h.session.prompt("/web disable")
+  expect(await readFile(join(h.dir, "harness.json"), "utf8")).toBe("{broken")
+  expect(h.faux.state.callCount).toBe(0)
+})
+
+it("clamps web_search limit to maxResults", async () => {
+  const net = fakeInternet()
+  h = await createPiHarness({
+    extensions: [createWeb({ fetch: net.fetch, lookup: net.lookup })],
+    files: {
+      "harness.json": JSON.stringify({ plugins: { web: { enabled: true, maxResults: 1 } } }),
+    },
+    responses: [
+      fauxAssistantMessage(fauxToolCall("web_search", { queries: ["q"], limit: 20 })),
+      fauxAssistantMessage("done"),
+    ],
+  })
+  await h.session.prompt("go")
+  const searchCall = net.calls.find((call) => call.url === "https://mcp.exa.ai/mcp")
+  const body = JSON.parse(searchCall?.init.body ?? "{}") as {
+    params: { arguments: { numResults: number } }
+  }
+  expect(body.params.arguments.numResults).toBe(1)
+})
+
+it("enforces Guard's restricted fetchHosts on redirects", async () => {
+  const calls: string[] = []
+  const fetch: FetchLike = async (url) => {
+    calls.push(url)
+    if (url === "https://example.com/start") {
+      return new Response(null, { status: 302, headers: { location: "https://evil.test/" } })
+    }
+    return new Response("<p>should not reach</p>", { headers: { "content-type": "text/html" } })
+  }
+  h = await createPiHarness({
+    extensions: [createWeb({ fetch, lookup: async () => ["93.184.216.34"] })],
+    files: {
+      "harness.json": JSON.stringify({
+        plugins: {
+          web: { enabled: true },
+          guard: {
+            enabled: true,
+            mode: "restricted",
+            nonInteractive: "denyOnAsk",
+            web: { fetchHosts: ["example.com"] },
+          },
+        },
+      }),
+    },
+    responses: [
+      fauxAssistantMessage(fauxToolCall("web_fetch", { url: "https://example.com/start" })),
+      fauxAssistantMessage("done"),
+    ],
+  })
+  await h.session.prompt("go")
+  expect(toolResults()[0]).toContain("not in the configured fetch hosts")
+  expect(calls).toEqual(["https://example.com/start"])
+})

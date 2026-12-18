@@ -16,8 +16,17 @@ export function classifyContentType(contentType: string | null): ContentKind {
   return "unsupported"
 }
 
+/** Drop elements that carry no article text before converting HTML to Markdown. */
+function cleanHtml(html: string): string {
+  const { document } = parseHTML(html)
+  for (const element of document.querySelectorAll("script,style,noscript,template"))
+    element.remove()
+  // oxlint-disable-next-line typescript/no-base-to-string -- linkedom serializes the HTML document
+  return document.toString()
+}
+
 export function htmlToMarkdown(html: string): string {
-  return turndown.turndown(html).trim()
+  return turndown.turndown(cleanHtml(html)).trim()
 }
 
 export type PageLink = { text: string; url: string; ref?: string | undefined }
@@ -56,10 +65,16 @@ export function extractArticle(
 ): { body: string; links: PageLink[]; extracted: boolean } {
   const { document } = parseHTML(html)
   const links = extractLinks(html, url)
+  // Readability mutates the document, so measure the original text first.
+  let rawText = ""
+  try {
+    rawText = document.body?.textContent?.trim() ?? ""
+  } catch {
+    rawText = ""
+  }
   try {
     const article = new Readability(document).parse()
     const content = article?.content?.trim() ?? ""
-    const rawText = document.body?.textContent?.trim() ?? ""
     if (content.length > 0 && content.length >= Math.min(200, rawText.length)) {
       return { body: htmlToMarkdown(content), links, extracted: true }
     }
@@ -95,15 +110,19 @@ export function formatPage(
     `content-type: ${page.contentType}`,
     ...(page.ref ? [`ref: ${page.ref}`] : []),
   ]
-  const lines = [...header, "<<<UNTRUSTED CONTENT>>>", page.body, "<<<END UNTRUSTED CONTENT>>>"]
+  const safeBody = page.body
+    .replaceAll("<<<UNTRUSTED CONTENT>>>", "<<< UNTRUSTED CONTENT >>>")
+    .replaceAll("<<<END UNTRUSTED CONTENT>>>", "<<< END UNTRUSTED CONTENT >>>")
+  const links = page.links ?? []
+  const framed = [safeBody]
+  if (links.length > 0) {
+    framed.push("links:")
+    for (const [index, link] of links.entries())
+      framed.push(`- [${link.text}](${link.url}) (${link.ref ?? `link${index}`})`)
+  }
+  const lines = [...header, "<<<UNTRUSTED CONTENT>>>", ...framed, "<<<END UNTRUSTED CONTENT>>>"]
   if (page.offset !== undefined || page.limit !== undefined)
     lines.push(`[offset ${page.offset ?? 0}, limit ${page.limit ?? page.body.length}]`)
   if (page.truncated) lines.push("[truncated: byte limit reached]")
-  const links = page.links ?? []
-  if (links.length > 0) {
-    lines.push("links:")
-    for (const [index, link] of links.entries())
-      lines.push(`- [${link.text}](${link.url}) (${link.ref ?? `link${index}`})`)
-  }
   return lines.join("\n")
 }

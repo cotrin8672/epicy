@@ -13,12 +13,23 @@ export type WebSummary = {
   searchMs: number
   searchOk: number
   searchErrors: number
+  fetchMs: number
   fetchOk: number
   fetchErrors: number
+  findOk: number
+  findErrors: number
   cacheHits: number
   rateLimited: number
   fetchedBytes: number | null
   returnedBytes: number
+}
+
+export type ChildOutcomes = {
+  completed: number
+  partial: number
+  failed: number
+  cancelled: number
+  other: number
 }
 
 export type ContextSummary = {
@@ -40,6 +51,9 @@ export type Summary = {
   childMs: number
   /** Subagent tokens, kept apart from parent usage so they are never double counted. */
   childTokens: Tokens
+  /** Sum of subagent startup times in milliseconds (reported when available). */
+  childStartupMs: number
+  childOutcomes: ChildOutcomes
   toolCalls: { total: number; direct: number; nested: number }
   /** Sum of tool execution time in milliseconds. */
   toolMs: number
@@ -62,6 +76,8 @@ export function createSummary(): Summary {
     childRequests: 0,
     childMs: 0,
     childTokens: emptyTokens(),
+    childStartupMs: 0,
+    childOutcomes: { completed: 0, partial: 0, failed: 0, cancelled: 0, other: 0 },
     toolCalls: { total: 0, direct: 0, nested: 0 },
     toolMs: 0,
     tokens: emptyTokens(),
@@ -71,8 +87,11 @@ export function createSummary(): Summary {
       searchMs: 0,
       searchOk: 0,
       searchErrors: 0,
+      fetchMs: 0,
       fetchOk: 0,
       fetchErrors: 0,
+      findOk: 0,
+      findErrors: 0,
       cacheHits: 0,
       rateLimited: 0,
       fetchedBytes: null,
@@ -108,7 +127,13 @@ export function addRecord(summary: Summary, record: TelemetryRecord): void {
   if (record.kind === "child") {
     summary.childRequests += record.requests
     summary.childMs += record.elapsedMs
+    summary.childStartupMs += record.startupMs ?? 0
     if (record.tokens) addTokensInto(summary.childTokens, record.tokens)
+    if (record.outcome === "completed") summary.childOutcomes.completed += 1
+    else if (record.outcome === "partial") summary.childOutcomes.partial += 1
+    else if (record.outcome === "failed") summary.childOutcomes.failed += 1
+    else if (record.outcome === "cancelled") summary.childOutcomes.cancelled += 1
+    else summary.childOutcomes.other += 1
     return
   }
   if (record.kind === "usage") {
@@ -135,8 +160,12 @@ export function addRecord(summary: Summary, record: TelemetryRecord): void {
       if (record.outcome === "ok") web.searchOk += 1
       else web.searchErrors += 1
     } else if (record.op === "fetch") {
+      web.fetchMs += record.durationMs
       if (record.outcome === "ok") web.fetchOk += 1
       else web.fetchErrors += 1
+    } else {
+      if (record.outcome === "ok") web.findOk += 1
+      else web.findErrors += 1
     }
     return
   }
@@ -182,9 +211,18 @@ export function formatSummary(summary: Summary): string {
     `tool time: ${Math.round(summary.toolMs)} ms`,
     `tokens: ${formatTokens(tokens)}`,
   ]
-  if (summary.childRequests > 0) {
+  const hasChildActivity =
+    summary.childRequests > 0 ||
+    summary.childMs > 0 ||
+    summary.childStartupMs > 0 ||
+    Object.values(summary.childOutcomes).some((count) => count > 0)
+  if (hasChildActivity) {
+    const outcomes = summary.childOutcomes
     lines.push(
-      `subagents: ${summary.childRequests} requests, ${Math.round(summary.childMs)} ms, ${formatTokens(summary.childTokens)}`,
+      `subagents: ${summary.childRequests} requests, startup ${Math.round(summary.childStartupMs)} ms, run ${Math.round(summary.childMs)} ms, ` +
+        `outcomes completed ${outcomes.completed}/partial ${outcomes.partial}/failed ${outcomes.failed}/cancelled ${outcomes.cancelled}` +
+        (outcomes.other > 0 ? `/other ${outcomes.other}` : "") +
+        `, ${formatTokens(summary.childTokens)}`,
     )
   }
   if (guard.allow + guard.ask + guard.deny > 0) {
@@ -197,8 +235,13 @@ export function formatSummary(summary: Summary): string {
       web.searchOk + web.searchErrors > 0
         ? Math.round(web.searchMs / (web.searchOk + web.searchErrors))
         : 0
+    const fetchAvg =
+      web.fetchOk + web.fetchErrors > 0
+        ? Math.round(web.fetchMs / (web.fetchOk + web.fetchErrors))
+        : 0
     lines.push(
-      `web: ${web.ops} ops (search ok ${web.searchOk}/err ${web.searchErrors}, avg ${searchAvg} ms; fetch ok ${web.fetchOk}/err ${web.fetchErrors}), ` +
+      `web: ${web.ops} ops (search ok ${web.searchOk}/err ${web.searchErrors}, avg ${searchAvg} ms; ` +
+        `fetch ok ${web.fetchOk}/err ${web.fetchErrors}, avg ${fetchAvg} ms; find ok ${web.findOk}/err ${web.findErrors}), ` +
         `cache hits ${web.cacheHits}, rate limited ${web.rateLimited}, fetched ${web.fetchedBytes === null ? "unknown" : web.fetchedBytes} bytes, returned ${web.returnedBytes} bytes`,
     )
   }

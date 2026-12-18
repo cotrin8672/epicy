@@ -6,6 +6,10 @@
 
 - Show context percent, agent count and compaction remaining turns
 
+### Patch Changes
+
+- Show agents in real runs with live TUI updates, per-model compaction overrides and growth reset. Keep TUI agent status live without retaining it after completion.
+
 ## 0.1.1
 
 ### Patch Changes

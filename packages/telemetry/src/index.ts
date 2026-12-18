@@ -3,7 +3,7 @@ import { rm } from "node:fs/promises"
 import { performance } from "node:perf_hooks"
 import { type ExtensionAPI, getAgentDir } from "@earendil-works/pi-coding-agent"
 import { loadConfig } from "@internal/config"
-import { type Events, sameScope, scopeFrom } from "@internal/contracts"
+import { type Events, type Scope, scopeFrom } from "@internal/contracts"
 import { type Static, Type } from "typebox"
 import { classifyOutcome } from "./domain/outcome.ts"
 import type { TelemetryRecord } from "./domain/records.ts"
@@ -68,6 +68,10 @@ export default function telemetry(pi: ExtensionAPI) {
     void pruneOldFiles(telemetryDir(agentDir), config.retentionDays, Date.now())
 
     const scope = scopeFrom(ctx)
+    // Telemetry records per session; context events advance the compaction epoch, so match the
+    // session/branch and accept events from later epochs of the same session.
+    const sameSession = (event: Scope): boolean =>
+      event.v === scope.v && event.session === scope.session && event.branch === scope.branch
     const onEvent = <
       K extends
         | "harness.v1.child"
@@ -82,7 +86,7 @@ export default function telemetry(pi: ExtensionAPI) {
       unsubscribes.push(
         pi.events.on(name, (data) => {
           const event = data as Events[K]
-          if (!sameScope(event, scope)) return
+          if (!sameSession(event)) return
           handler(event)
         }),
       )

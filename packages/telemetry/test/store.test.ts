@@ -26,6 +26,17 @@ describe("createJsonlQueue", () => {
     expect(queue.dropped()).toBe(0)
   })
 
+  it("bounds the pre-flush buffer and counts overflow as dropped", async () => {
+    const file = join(dir, "bounded.jsonl")
+    const queue = createJsonlQueue(file, { maxPending: 2 })
+    queue.append({ n: 1 })
+    queue.append({ n: 2 })
+    queue.append({ n: 3 })
+    expect(queue.dropped()).toBe(1)
+    await queue.flush()
+    expect(await readFile(file, "utf8")).toBe('{"n":1}\n{"n":2}\n')
+  })
+
   it("counts records it could not write instead of throwing", async () => {
     await writeFile(join(dir, "blocker"), "not a directory")
     const queue = createJsonlQueue(join(dir, "blocker", "q.jsonl"))

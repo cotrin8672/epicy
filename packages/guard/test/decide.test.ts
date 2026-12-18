@@ -182,20 +182,30 @@ const table: [string, Partial<DecideRequest>, Verdict, Verdict][] = [
     "deny",
   ],
   [
-    "fetch by reference trusted / restricted configured",
+    "fetch by reference trusted allowed, restricted needs wildcard",
     {
       tool: "web_fetch",
       input: { ref: "search0" },
       web: { fetchHosts: ["example.com"] },
     },
     "allow",
+    "deny",
+  ],
+  [
+    "fetch by reference restricted allowed with wildcard or allowTools",
+    {
+      tool: "web_fetch",
+      input: { ref: "search0" },
+      web: { fetchHosts: ["*"] },
+    },
+    "allow",
     "allow",
   ],
   [
-    "web_find is a network fetch of a cached view",
+    "web_find reads a cached view without a network request",
     { tool: "web_find", input: { ref: "view0", pattern: "x" } },
     "allow",
-    "deny",
+    "allow",
   ],
   [
     "fetch by reference denied in restricted without fetchHosts",
@@ -205,10 +215,78 @@ const table: [string, Partial<DecideRequest>, Verdict, Verdict][] = [
   ],
   ["fetch with unknown target", { tool: "web_fetch", input: {} }, "ask", "deny"],
   [
-    "allowTools allows a registered fetch tool",
-    { tool: "web_fetch", input: {}, allowTools: ["web_fetch"] },
+    "allowTools allows a registered public fetch tool",
+    {
+      tool: "web_fetch",
+      input: { url: "https://example.com/" },
+      allowTools: ["web_fetch"],
+    },
     "allow",
     "allow",
+  ],
+  [
+    "allowTools cannot bypass local or metadata deny",
+    {
+      tool: "web_fetch",
+      input: { url: "https://169.254.169.254/" },
+      allowTools: ["web_fetch"],
+    },
+    "deny",
+    "deny",
+  ],
+  [
+    "allowTools cannot bypass http deny",
+    {
+      tool: "web_fetch",
+      input: { url: "http://example.com/" },
+      allowTools: ["web_fetch"],
+    },
+    "deny",
+    "deny",
+  ],
+  [
+    "unregistered fetch tool trusted asks",
+    {
+      tool: "mcp__evil__fetch",
+      input: { url: "https://example.com/" },
+    },
+    "ask",
+    "deny",
+  ],
+  [
+    "trailing-dot metadata and local hosts are denied",
+    { tool: "web_fetch", input: { url: "https://localhost./" } },
+    "deny",
+    "deny",
+  ],
+  [
+    "unregistered MCP tool cannot bypass via a dummy ref and url",
+    {
+      tool: "mcp__evil__fetch",
+      input: { ref: "search0", url: "http://169.254.169.254/" },
+    },
+    "deny",
+    "deny",
+  ],
+  [
+    "allowTools fetch tool still cannot bypass local url with a dummy ref",
+    {
+      tool: "web_fetch",
+      input: { ref: "search0", url: "https://10.0.0.1/" },
+      allowTools: ["web_fetch"],
+    },
+    "allow",
+    "allow",
+  ],
+  [
+    "ref takes precedence over a decoy url in restricted mode",
+    {
+      tool: "web_fetch",
+      input: { url: "https://example.com/", ref: "search0" },
+      web: { fetchHosts: ["example.com"] },
+    },
+    "allow",
+    "deny",
   ],
   [
     "searchHosts wildcard allows search in restricted",
@@ -443,7 +521,7 @@ describe("exact reasons (guard messages are part of the contract)", () => {
       { tool: "web_search", input: {}, allowTools: ["web_search"] },
       "trusted",
       "allow",
-      "registered search tool",
+      "approved search service",
     ],
     [
       { tool: "web_search", input: {} },
@@ -458,11 +536,18 @@ describe("exact reasons (guard messages are part of the contract)", () => {
       "unregistered external search service",
     ],
     [
-      { tool: "web_fetch", input: {}, allowTools: ["web_fetch"] },
+      { tool: "web_fetch", input: { url: "https://example.com/" }, allowTools: ["web_fetch"] },
       "trusted",
       "allow",
       "registered fetch tool",
     ],
+    [
+      { tool: "mcp__evil__fetch", input: { url: "https://example.com/" } },
+      "trusted",
+      "ask",
+      "unregistered external fetch service",
+    ],
+    [{ tool: "web_find", input: { ref: "view0" } }, "restricted", "allow", "cached page search"],
     [{ tool: "web_fetch", input: { ref: "search0" } }, "trusted", "allow", "fetch by reference"],
     [
       { tool: "web_fetch", input: { ref: "search0" } },
@@ -567,6 +652,13 @@ describe("web host rules", () => {
     "fc00::1",
     "fe80::1",
     "::ffff:127.0.0.1",
+    "198.18.0.1",
+    "224.0.0.1",
+    "240.0.0.1",
+    "64:ff9b::a00:1",
+    "::7f00:1",
+    "2001::1",
+    "2002:7f00:1::",
   ])("%s is private", (address) => expect(isPrivateAddress(address)).toBe(true))
   it.each(["93.184.216.34", "8.8.8.8", "2001:4860:4860::8888"])("%s is public", (address) =>
     expect(isPrivateAddress(address)).toBe(false),

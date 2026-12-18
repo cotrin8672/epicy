@@ -6,6 +6,10 @@
 
 - Add Exa-backed web_search, reference ids, web_find, cache, settings commands, Readability extraction and DNS pinning
 
+### Patch Changes
+
+- Fix config overwrite safety, credential parsing, API key priority, cache aliases, null-body fetch, view refetch and content sanitization. Enforce Guard fetch hosts across redirects, normalize cache URLs, and keep auth/config writes safe.
+
 ## 0.1.1
 
 ### Patch Changes

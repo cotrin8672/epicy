@@ -1,3 +1,5 @@
+import { mkdtemp, rm, symlink } from "node:fs/promises"
+import { tmpdir } from "node:os"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/compat"
@@ -117,3 +119,36 @@ it("/hguard shows the effective settings without a model request", async () => {
   expect(h.faux.state.callCount).toBe(0)
   expect(h.errors).toEqual([])
 })
+
+it.runIf(process.platform === "win32")(
+  "Windows: junction escape and case-folded .ENV are denied in restricted mode",
+  async () => {
+    const outside = await mkdtemp(join(tmpdir(), "epicy-outside-"))
+    try {
+      await writeExport(outside)
+      h = await createPiHarness({
+        extensions: [guard],
+        files: { ".env": "TOKEN=1", "harness.json": config("restricted") },
+        responses: [
+          fauxAssistantMessage(fauxToolCall("read", { path: ".ENV" })),
+          fauxAssistantMessage(fauxToolCall("read", { path: "escape/secret.txt" })),
+          fauxAssistantMessage("done"),
+        ],
+      })
+      await symlink(outside, join(h.dir, "escape"), "junction")
+      await h.session.prompt("go")
+      expect(toolResults()).toMatchObject([
+        { toolName: "read", isError: true },
+        { toolName: "read", isError: true },
+      ])
+      expect(JSON.stringify(h.contexts)).not.toContain("OUTSIDE-SECRET")
+    } finally {
+      await rm(outside, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+    }
+  },
+)
+
+async function writeExport(dir: string) {
+  const { writeFile } = await import("node:fs/promises")
+  await writeFile(join(dir, "secret.txt"), "OUTSIDE-SECRET")
+}

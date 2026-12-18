@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import {
   DEFAULT_WEB_TOOLS,
   FORBIDDEN_TOOLS,
+  guardAllowsTool,
   isWebFetchTool,
   isWebSearchTool,
   resolvePersona,
@@ -80,6 +81,12 @@ describe("resolvePersona (plan 3.3: capability-based web persona)", () => {
       "set plugins.subagents.webTools",
     ],
     ["explorer", enabled, ["bash", "write"], "tool is active"],
+    [
+      "web_searcher",
+      { personas: ["web_searcher"], webTools: ["web_search", "custom_fetch"] },
+      [...ALL, "custom_fetch"],
+      "must be web search or fetch tools (custom_fetch)",
+    ],
   ])("%s is refused (%o)", (agent, config, parent, reason) => {
     expect(resolvePersona(agent, config, parent)).toEqual({
       ok: false,
@@ -106,8 +113,43 @@ describe("resolvePersona (plan 3.3: capability-based web persona)", () => {
     })
     expect(isWebSearchTool("search")).toBe(false)
     expect(isWebSearchTool("read")).toBe(false)
-    expect(isWebFetchTool("web_find")).toBe(true)
+    expect(isWebFetchTool("web_find")).toBe(false)
     expect(isWebFetchTool("read")).toBe(false)
+    expect(webCapabilities(["web_search", "web_find"])).toEqual({
+      search: ["web_search"],
+      fetch: [],
+    })
+    expect(resolvePersona("web_searcher", enabled, ["web_search", "web_find"])).toEqual({
+      ok: false,
+      reason: expect.stringContaining("page fetch tool"),
+    })
+  })
+
+  it("filters persona tools through Guard's restricted policy", () => {
+    const trusted = { mode: "trusted" as const, allowTools: [], searchHosts: [], fetchHosts: [] }
+    expect(guardAllowsTool("web_search", trusted)).toBe(true)
+    const restricted = {
+      mode: "restricted" as const,
+      allowTools: [],
+      searchHosts: [],
+      fetchHosts: [],
+    }
+    expect(guardAllowsTool("read", restricted)).toBe(true)
+    expect(guardAllowsTool("web_find", restricted)).toBe(true)
+    expect(guardAllowsTool("web_search", restricted)).toBe(false)
+    expect(guardAllowsTool("web_fetch", restricted)).toBe(false)
+    expect(guardAllowsTool("web_search", { ...restricted, searchHosts: ["exa.ai"] })).toBe(true)
+    expect(
+      guardAllowsTool("mcp__exa__web_search_exa", { ...restricted, searchHosts: ["exa"] }),
+    ).toBe(true)
+    expect(guardAllowsTool("mcp__other__search", { ...restricted, searchHosts: ["*"] })).toBe(false)
+    expect(
+      guardAllowsTool("mcp__other__fetch", { ...restricted, fetchHosts: ["example.com"] }),
+    ).toBe(false)
+    expect(guardAllowsTool("web_fetch", { ...restricted, fetchHosts: ["example.com"] })).toBe(true)
+    expect(guardAllowsTool("web_fetch", { ...restricted, allowTools: ["web_fetch"] })).toBe(true)
+    expect(guardAllowsTool("read", { denyAll: true })).toBe(false)
+    expect(guardAllowsTool("read", undefined)).toBe(true)
   })
 
   it("only ever narrows the parent's tools and never grants a forbidden one", async () => {

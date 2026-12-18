@@ -4,6 +4,7 @@ import {
   growthP75,
   planMasks,
   reclaimableTokens,
+  selectTargets,
   type ToolResultSample,
 } from "../src/domain/budget.ts"
 import { type DecisionInput, decide } from "../src/domain/decide.ts"
@@ -213,10 +214,19 @@ describe("planMasks (apply mode)", () => {
         stubTokens: 70,
         stubText: "dup",
       },
-      { id: "tiny", tokens: 50, age: 5, stubTokens: 80, stubText: "tiny" },
+      { id: "older", tokens: 4000, age: 5, stubTokens: 80, stubText: "older" },
+      { id: "tiny", tokens: 50, age: 6, stubTokens: 80, stubText: "tiny" },
     ]
     const plan = planMasks(samples, 0)
-    expect(plan.saved).toBe(5000 - 80 + (8000 - 70))
-    expect(plan.targets.map((target) => target.id)).toEqual(["dup", "old"])
+    expect(plan.saved).toBe(5000 - 80 + (8000 - 70) + (4000 - 80))
+    // Duplicates first, then oldest first.
+    expect(plan.targets.map((target) => target.id)).toEqual(["dup", "older", "old"])
+    const first = selectTargets(plan.targets, 100)
+    expect(first.saved).toBe(8000 - 70)
+    expect(first.targets.map((target) => target.id)).toEqual(["dup"])
+    const both = selectTargets(plan.targets, 100_000)
+    expect(both.targets.map((target) => target.id)).toEqual(["dup", "older", "old"])
+    expect(both.saved).toBe(8000 - 70 + (4000 - 80) + (5000 - 80))
+    expect(selectTargets(plan.targets, 0)).toEqual({ targets: [], saved: 0 })
   })
 })

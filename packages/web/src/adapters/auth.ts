@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises"
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { getAgentDir, readStoredCredential } from "@earendil-works/pi-coding-agent"
 
@@ -23,14 +23,34 @@ function authPath(): string {
 }
 
 async function readAuthFile(): Promise<Record<string, unknown>> {
+  let raw: string
   try {
-    const parsed: unknown = JSON.parse(await readFile(authPath(), "utf8"))
-    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : {}
-  } catch {
-    return {}
+    raw = await readFile(authPath(), "utf8")
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return {}
+    throw error
   }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    // Never overwrite a shared auth file whose contents cannot be read safely.
+    throw new Error("auth.json is not valid JSON; refusing to overwrite it")
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
+    throw new Error("auth.json is not a JSON object; refusing to overwrite it")
+  return parsed as Record<string, unknown>
+}
+
+// shortcut: writes use an atomic rename but not Pi's proper-lockfile lock (AuthStorage is not
+// exported); upgrade when Pi exposes a locked credential writer.
+async function writeAuthFile(path: string, data: Record<string, unknown>): Promise<void> {
+  const temp = `${path}.${process.pid}.${Date.now()}.tmp`
+  await writeFile(temp, `${JSON.stringify(data, null, 2)}\n`, {
+    encoding: "utf8",
+    mode: 0o600,
+  })
+  await rename(temp, path)
 }
 
 /** Store the key in Pi's auth.json, never in harness.json. */
@@ -39,7 +59,7 @@ export async function saveExaApiKey(key: string): Promise<void> {
   await mkdir(dirname(path), { recursive: true, mode: 0o700 })
   const data = await readAuthFile()
   data[PROVIDER] = { type: "api_key", key }
-  await writeFile(path, `${JSON.stringify(data, null, 2)}\n`, { encoding: "utf8", mode: 0o600 })
+  await writeAuthFile(path, data)
 }
 
 export async function deleteExaApiKey(): Promise<void> {
@@ -47,5 +67,5 @@ export async function deleteExaApiKey(): Promise<void> {
   const data = await readAuthFile()
   if (!(PROVIDER in data)) return
   delete data[PROVIDER]
-  await writeFile(path, `${JSON.stringify(data, null, 2)}\n`, { encoding: "utf8", mode: 0o600 })
+  await writeAuthFile(path, data)
 }

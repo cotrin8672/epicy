@@ -45,12 +45,14 @@ describe("protection rules (plan 5.3)", () => {
     const rows = classifyResults([
       meta({ id: "test", tool: "bash", command: "npm test", age: 1 }),
       meta({ id: "old-test", tool: "bash", command: "npm test", age: 6 }),
+      meta({ id: "fail-test", tool: "bash", command: "npm test", age: 1, hasError: true }),
+      meta({ id: "rerun", tool: "bash", command: "git status", age: 0, text: "ok" }),
       meta({ id: "basis", tool: "read", path: "src/a.ts", age: 1, text: "file" }),
       meta({ id: "edit", tool: "edit", path: "src/a.ts", age: 0, text: "edited" }),
       meta({ id: "plain", tool: "read", path: "src/b.ts", age: 3, text: "other" }),
     ])
     const protectedIds = rows.filter((row) => row.protected).map((row) => row.id)
-    expect(protectedIds).toEqual(["test", "basis", "edit"])
+    expect(protectedIds).toEqual(["test", "fail-test", "rerun", "basis", "edit"])
   })
 
   it("treats an error with no later success as unresolved and tolerates missing commands", () => {
@@ -79,6 +81,15 @@ describe("protection rules (plan 5.3)", () => {
       ["unique", false],
       ["other-tool", false],
     ])
+    // The same classification holds when the input arrives oldest-first.
+    const reversed = classifyResults([
+      meta({ id: "other-tool", age: 6, tool: "bash", text: "same" }),
+      meta({ id: "unique", age: 5, text: "different" }),
+      meta({ id: "old", age: 4, text: "same" }),
+      meta({ id: "new", age: 1, text: "same" }),
+    ])
+    expect(reversed.find((row) => row.id === "old")?.duplicate).toBe(true)
+    expect(reversed.find((row) => row.id === "new")?.duplicate).toBe(false)
   })
 
   it("recognizes test commands and formats the stub with path and size", () => {

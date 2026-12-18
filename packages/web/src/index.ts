@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import {
@@ -66,6 +67,7 @@ type PageEntry = {
 type WebStore = {
   searchCache: BoundedTtlCache<SearchResult[]>
   pageCache: BoundedTtlCache<PageEntry>
+  pageAliases: Map<string, string>
   refs: RefStore
 }
 
@@ -83,6 +85,7 @@ function newStore(): WebStore {
       ttlMs: Number.POSITIVE_INFINITY,
       sizeOf: (entry) => Buffer.byteLength(entry.page.body) + entry.links.length * 120,
     }),
+    pageAliases: new Map<string, string>(),
     refs: new RefStore(),
   }
 }
@@ -118,14 +121,11 @@ export function createWeb(deps: WebDeps = {}) {
       for (const tool of pi.getAllTools()) existingTools.add(tool.name)
       if (!active()) return
       registerTools(pi)
-      // Prefer Pi's MCP connection/auth when MCP support is loaded; tools stay out of model declarations.
-      if (pi.getAllTools().some((tool) => isMcpSupportPresent(tool.name)) && !mcpRegistered) {
-        try {
-          pi.registerMcpServer(MCP_SERVER_NAME, { url: EXA_ENDPOINT, exposure: "codemode" })
-          mcpRegistered = true
-        } catch {
-          // The direct Exa adapter works anonymously; registration is an optional improvement.
-        }
+    })
+    pi.on("session_shutdown", () => {
+      if (mcpRegistered) {
+        pi.unregisterMcpServer(MCP_SERVER_NAME)
+        mcpRegistered = false
       }
     })
 
@@ -135,28 +135,44 @@ export function createWeb(deps: WebDeps = {}) {
         const sub = args.trim().split(/\s+/)[0]?.toLowerCase() ?? ""
         if (sub === "enable" || sub === "disable") {
           const on = sub === "enable"
-          config = await persistEnabled(ctx, on)
-          enabled = on && config !== undefined
+          const next = await persistEnabled(ctx, on, config)
+          if (next === undefined) return
+          config = next
+          enabled = on
           if (enabled) {
-            config = { ...(config ?? defaults), enabled: true }
+            existingTools.clear()
+            for (const tool of pi.getAllTools()) existingTools.add(tool.name)
             registerTools(pi)
             pi.setActiveTools([...new Set([...pi.getActiveTools(), ...registered])])
-          } else if (registered.size > 0) {
-            pi.setActiveTools(pi.getActiveTools().filter((name) => !registered.has(name)))
+          } else {
+            if (registered.size > 0)
+              pi.setActiveTools(pi.getActiveTools().filter((name) => !registered.has(name)))
+            if (mcpRegistered) {
+              pi.unregisterMcpServer(MCP_SERVER_NAME)
+              mcpRegistered = false
+            }
           }
-          ctx.ui.notify(`web ${on ? "enabled" : "disabled"}`, "info")
+          ctx.ui.notify(`web ${enabled ? "enabled" : "disabled"}`, "info")
           return
         }
         if (sub === "login") {
           const choice = await ctx.ui.select("Exa authentication", ["API key", "OAuth (via /mcp)"])
           if (choice === "API key") {
             const key = await ctx.ui.input("Exa API key (empty for anonymous)")
-            if (key?.trim()) {
-              await saveExaApiKey(key.trim())
-              ctx.ui.notify("Exa API key saved in Pi's auth.json", "info")
-            } else {
-              await deleteExaApiKey()
-              ctx.ui.notify("Using anonymous Exa access", "info")
+            if (key === undefined) {
+              ctx.ui.notify("Login cancelled; credentials unchanged", "info")
+              return
+            }
+            try {
+              if (key.trim()) {
+                await saveExaApiKey(key.trim())
+                ctx.ui.notify("Exa API key saved in Pi's auth.json", "info")
+              } else {
+                await deleteExaApiKey()
+                ctx.ui.notify("Using anonymous Exa access", "info")
+              }
+            } catch (error) {
+              ctx.ui.notify(`Could not update Exa credentials: ${String(error)}`, "warning")
             }
           } else if (choice === "OAuth (via /mcp)") {
             try {
@@ -172,7 +188,11 @@ export function createWeb(deps: WebDeps = {}) {
           return
         }
         if (sub === "logout") {
-          await deleteExaApiKey()
+          try {
+            await deleteExaApiKey()
+          } catch (error) {
+            ctx.ui.notify(`Could not update Exa credentials: ${String(error)}`, "warning")
+          }
           if (mcpRegistered) {
             pi.unregisterMcpServer(MCP_SERVER_NAME)
             mcpRegistered = false
@@ -200,7 +220,11 @@ export function createWeb(deps: WebDeps = {}) {
       const tools = new Set(pi.getAllTools().map((tool) => tool.name))
       const search = active() && (tools.has("web_search") || tools.has(MCP_SEARCH_TOOL))
       const fetchTool = active() && tools.has("web_fetch")
-      const auth = hasStoredExaKey() ? "API key" : mcpRegistered ? "OAuth / MCP" : "Anonymous"
+      const auth = hasStoredExaKey()
+        ? "API key"
+        : mcpRegistered || tools.has(MCP_SEARCH_TOOL)
+          ? "OAuth / MCP"
+          : "Anonymous"
       return [
         "Provider: Exa",
         `Authentication: ${auth}`,
@@ -226,17 +250,20 @@ export function createWeb(deps: WebDeps = {}) {
       ctx: ExtensionToolContext,
       signal: AbortSignal | undefined,
     ): SearchProvider {
-      const hasMcpTool = ctx.tools.some((tool) => tool.name === MCP_SEARCH_TOOL)
-      if (hasMcpTool) {
-        return createExaToolProvider(
-          (name, args) => ctx.executeTool(name, args, signal ? { signal } : undefined),
-          MCP_SEARCH_TOOL,
-        )
+      const apiKey = readExaApiKey()
+      if (!apiKey) {
+        const hasMcpTool = ctx.tools.some((tool) => tool.name === MCP_SEARCH_TOOL)
+        if (hasMcpTool) {
+          return createExaToolProvider(
+            (name, args) => ctx.executeTool(name, args, signal ? { signal } : undefined),
+            MCP_SEARCH_TOOL,
+          )
+        }
       }
       return createExaHttpProvider({
         fetch: pinnedFetch,
         lookup: lookupFn,
-        apiKey: readExaApiKey(),
+        apiKey,
       })
     }
 
@@ -270,7 +297,7 @@ export function createWeb(deps: WebDeps = {}) {
         parameters,
         async execute(_id, params, signal, _onUpdate, ctx) {
           if (!active() || !config) throw new Error("web is disabled")
-          const limit = params.limit ?? config.maxResults
+          const limit = Math.min(params.limit ?? config.maxResults, config.maxResults)
           const responseLength: ResponseLength = params.responseLength ?? "medium"
           const provider = providerFor(ctx, signal)
           const stop = signal ?? new AbortController().signal
@@ -363,26 +390,30 @@ export function createWeb(deps: WebDeps = {}) {
           if (!active() || !config) throw new Error("web is disabled")
           const startedAt = Date.now()
           try {
-            const target = resolveTarget(params)
+            let target = resolveTarget(params)
             if (target.cached) {
               const entry = store.pageCache.get(target.url)
-              if (!entry) throw new Error(`reference not cached: ${params.ref ?? ""}`)
-              const text = renderPage(entry, params.offset, params.limit)
-              emit(ctx, {
-                op: "fetch",
-                outcome: "ok",
-                durationMs: Date.now() - startedAt,
-                cacheHit: true,
-                fetchedBytes: null,
-                returnedBytes: Buffer.byteLength(text),
-              })
-              return {
-                content: [{ type: "text", text }],
-                details: { ...pageDetails(entry, params.offset, params.limit), cached: true },
+              if (entry) {
+                const text = renderPage(entry, params.offset, params.limit)
+                emit(ctx, {
+                  op: "fetch",
+                  outcome: "ok",
+                  durationMs: Date.now() - startedAt,
+                  cacheHit: true,
+                  fetchedBytes: null,
+                  returnedBytes: Buffer.byteLength(text),
+                })
+                return {
+                  content: [{ type: "text", text }],
+                  details: { ...pageDetails(entry, params.offset, params.limit), cached: true },
+                }
               }
+              // The page was evicted; the reference still carries the URL, so fetch it again.
+              target = { url: target.url, cached: false }
             }
-            const url = target.url
-            let entry = store.pageCache.get(url)
+            const url = canonicalUrl(target.url)
+            let entry =
+              store.pageCache.get(url) ?? store.pageCache.get(store.pageAliases.get(url) ?? "")
             const cacheHit = entry !== undefined
             if (!entry) {
               const page = await fetchPage(url, {
@@ -391,6 +422,7 @@ export function createWeb(deps: WebDeps = {}) {
                 timeoutMs: TIMEOUT_MS,
                 maxBytes: MAX_FETCH_BYTES,
                 signal,
+                allowedHosts: guardFetchHosts("web_fetch"),
               })
               const ref = store.refs.addView(page.finalUrl)
               const links = page.links.slice(0, MAX_PAGE_LINKS).map((link) => ({
@@ -398,8 +430,8 @@ export function createWeb(deps: WebDeps = {}) {
                 ref: store.refs.addLink(ref, link.url),
               }))
               entry = { page, ref, links }
-              store.pageCache.set(page.requestedUrl, entry)
-              store.pageCache.set(page.finalUrl, entry)
+              store.pageCache.set(canonicalUrl(page.finalUrl), entry)
+              store.pageAliases.set(canonicalUrl(page.requestedUrl), canonicalUrl(page.finalUrl))
             }
             const text = renderPage(entry, params.offset, params.limit)
             emit(ctx, {
@@ -407,7 +439,7 @@ export function createWeb(deps: WebDeps = {}) {
               outcome: "ok",
               durationMs: Date.now() - startedAt,
               cacheHit,
-              fetchedBytes: Buffer.byteLength(entry.page.body),
+              fetchedBytes: cacheHit ? null : Buffer.byteLength(entry.page.body),
               returnedBytes: Buffer.byteLength(text),
             })
             return {
@@ -538,7 +570,7 @@ export function createWeb(deps: WebDeps = {}) {
         totalChars: entry.page.body.length,
         offset: start,
         limit: length,
-        truncated: start + length < entry.page.body.length,
+        truncated: entry.page.truncated || start + length < entry.page.body.length,
       }
     }
   }
@@ -546,8 +578,50 @@ export function createWeb(deps: WebDeps = {}) {
 
 export default createWeb()
 
-function isMcpSupportPresent(toolName: string): boolean {
-  return toolName === "codemode" || toolName === "tool_search" || toolName.startsWith("mcp__")
+/** Guard's restricted fetch allowlist (if any), mirrored so redirects obey the same hosts. */
+function guardFetchHosts(tool: string): string[] | undefined {
+  let raw: string
+  try {
+    raw = readFileSync(join(getAgentDir(), "harness.json"), "utf8")
+  } catch {
+    return undefined
+  }
+  let root: unknown
+  try {
+    root = JSON.parse(raw)
+  } catch {
+    return []
+  }
+  if (typeof root !== "object" || root === null || Array.isArray(root)) return []
+  const plugins = (root as { plugins?: unknown }).plugins
+  if (typeof plugins !== "object" || plugins === null || Array.isArray(plugins)) return undefined
+  const guard = (plugins as { guard?: unknown }).guard
+  if (guard === undefined) return undefined
+  if (typeof guard !== "object" || guard === null || Array.isArray(guard)) return []
+  const section = guard as Record<string, unknown>
+  if (section.enabled === false) return undefined
+  if (section.mode !== "restricted") return undefined
+  const allowTools = Array.isArray(section.allowTools)
+    ? section.allowTools.filter((entry): entry is string => typeof entry === "string")
+    : []
+  if (allowTools.includes(tool)) return undefined
+  const web =
+    typeof section.web === "object" && section.web !== null && !Array.isArray(section.web)
+      ? (section.web as Record<string, unknown>)
+      : {}
+  const hosts = Array.isArray(web.fetchHosts)
+    ? web.fetchHosts.filter((entry): entry is string => typeof entry === "string")
+    : []
+  if (hosts.includes("*")) return undefined
+  return hosts
+}
+
+function canonicalUrl(raw: string): string {
+  try {
+    return new URL(raw).href
+  } catch {
+    return raw
+  }
 }
 
 function isRateLimited(error: unknown): boolean {
@@ -577,15 +651,30 @@ function findMatches(body: string, pattern: string, context: number): string[] {
 async function persistEnabled(
   ctx: { ui: { notify: (m: string, t?: "info" | "warning" | "error") => void } },
   enabled: boolean,
+  current: Config | undefined,
 ): Promise<Config | undefined> {
   const path = join(getAgentDir(), "harness.json")
   let root: Record<string, unknown> = {}
+  let raw: string | undefined
   try {
-    const parsed: unknown = JSON.parse(await readFile(path, "utf8"))
-    if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed))
+    raw = await readFile(path, "utf8")
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+      ctx.ui.notify(`could not read web config: ${String(error)}`, "warning")
+      return undefined
+    }
+  }
+  if (raw !== undefined) {
+    try {
+      const parsed: unknown = JSON.parse(raw)
+      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
+        throw new Error("expected a JSON object")
       root = parsed as Record<string, unknown>
-  } catch {
-    // Missing or broken file: enable/disable rewrites only the web section.
+    } catch {
+      // Never overwrite an unreadable or invalid config: it may hold the user's guard settings.
+      ctx.ui.notify("harness.json is not valid JSON; refusing to overwrite it", "warning")
+      return undefined
+    }
   }
   const plugins =
     typeof root.plugins === "object" && root.plugins !== null && !Array.isArray(root.plugins)
@@ -601,6 +690,7 @@ async function persistEnabled(
     await writeFile(path, `${JSON.stringify(root, null, 2)}\n`, "utf8")
   } catch (error) {
     ctx.ui.notify(`could not save web config: ${String(error)}`, "warning")
+    return undefined
   }
-  return { enabled, provider: "exa", maxResults: defaults.maxResults }
+  return { ...(current ?? defaults), enabled }
 }

@@ -63,16 +63,16 @@ export function classifyResults(
     if (meta.masked) protection = "already masked"
     else if (meta.age === 0) protection = "current turn"
     else if (meta.tool === "spawn_subagent") protection = "subagent report"
-    else if (meta.hasError) {
-      const success = newestSuccess.get(meta.tool)
-      // An error is unresolved until the same tool succeeds at a later (smaller) age.
-      if (success === undefined || success >= meta.age) protection = "unresolved error"
-    } else if (
+    else if (
       SHELL_TOOLS.has(meta.tool) &&
       isTestCommand(meta.command) &&
       meta.age <= recentTestTurns
     ) {
       protection = "recent test result"
+    } else if (meta.hasError) {
+      const success = newestSuccess.get(meta.tool)
+      // An error is unresolved until the same tool succeeds at a later (smaller) age.
+      if (success === undefined || success >= meta.age) protection = "unresolved error"
     } else if (
       meta.tool === "read" &&
       meta.path !== undefined &&
@@ -85,12 +85,17 @@ export function classifyResults(
   })
 
   // Duplicate old outputs are flagged (older copies first) so apply mode trims them first.
-  const seenText = new Map<string, number>() // key -> smallest age seen
+  // Compute the newest age per key first so the result does not depend on input order.
+  const newestAgeByKey = new Map<string, number>()
+  for (const meta of first) {
+    const key = `${meta.tool}\0${meta.path ?? ""}\0${meta.text}`
+    const known = newestAgeByKey.get(key)
+    if (known === undefined || meta.age < known) newestAgeByKey.set(key, meta.age)
+  }
   const result = first.map((meta) => {
     const key = `${meta.tool}\0${meta.path ?? ""}\0${meta.text}`
-    const knownAge = seenText.get(key)
-    const duplicate = !meta.protected && knownAge !== undefined && knownAge < meta.age
-    if (knownAge === undefined || meta.age < knownAge) seenText.set(key, meta.age)
+    const newest = newestAgeByKey.get(key)
+    const duplicate = !meta.protected && newest !== undefined && newest < meta.age
     return {
       ...meta,
       duplicate,

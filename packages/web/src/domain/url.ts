@@ -25,6 +25,9 @@ for (const [net, bits] of [
   ["169.254.0.0", 16],
   ["172.16.0.0", 12],
   ["192.168.0.0", 16],
+  ["198.18.0.0", 15],
+  ["224.0.0.0", 4],
+  ["240.0.0.0", 4],
 ] as const) {
   blocked.addSubnet(net, bits, "ipv4")
 }
@@ -34,6 +37,11 @@ for (const [net, bits] of [
   ["::1", 128],
   ["fc00::", 7],
   ["fe80::", 10],
+  ["::", 96],
+  ["64:ff9b::", 96],
+  ["64:ff9b:1::", 48],
+  ["2001::", 32],
+  ["2002::", 16],
 ] as const) {
   blocked.addSubnet(net, bits, "ipv6")
 }
@@ -69,10 +77,23 @@ const BLOCKED_SUFFIXES = [".localhost", ".local", ".internal", ".home.arpa"]
 
 /** Hostnames and IP literals that must never be requested, before DNS resolution. */
 export function isBlockedHostname(host: string): boolean {
-  const lower = host.toLowerCase().replace(/^\[(.*)\]$/, "$1")
+  const lower = host
+    .toLowerCase()
+    .replace(/^\[(.*)\]$/, "$1")
+    .replace(/\.+$/, "")
   return (
     BLOCKED_HOSTNAMES.has(lower) ||
     BLOCKED_SUFFIXES.some((suffix) => lower.endsWith(suffix)) ||
     (isIP(lower) !== 0 && isBlockedAddress(lower))
   )
+}
+
+/** Exact host, any subdomain of a listed host, or "*". */
+export function hostMatches(host: string, listed: readonly string[] | undefined): boolean {
+  if (!listed) return false
+  const lower = host.toLowerCase().replace(/\.+$/, "")
+  return listed.some((entry) => {
+    const allowed = entry.toLowerCase().replace(/\.+$/, "")
+    return allowed === "*" || lower === allowed || lower.endsWith(`.${allowed}`)
+  })
 }

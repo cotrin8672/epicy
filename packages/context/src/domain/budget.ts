@@ -23,6 +23,7 @@ export type ToolResultSample = {
 
 export type MaskTarget = {
   id: string
+  age: number
   stubText: string
   tokens: number
   stubTokens: number
@@ -52,6 +53,7 @@ export function planMasks(
     if (sample.id !== undefined && sample.stubText !== undefined) {
       targets.push({
         id: sample.id,
+        age: sample.age,
         stubText: sample.stubText,
         tokens: sample.tokens,
         stubTokens: sample.stubTokens,
@@ -59,8 +61,28 @@ export function planMasks(
       })
     }
   }
-  targets.sort((a, b) => Number(b.duplicate) - Number(a.duplicate))
+  // Duplicates first, then oldest results first (plan ch.09: trim the oldest logs/results).
+  targets.sort((a, b) => Number(b.duplicate) - Number(a.duplicate) || b.age - a.age)
   return { saved, targets }
+}
+
+/**
+ * Choose the smallest prefix of targets (duplicates already come first) whose net savings meet
+ * the threshold; apply mode masks only this batch, not every old result.
+ */
+export function selectTargets(
+  targets: readonly MaskTarget[],
+  needed: number,
+): { targets: MaskTarget[]; saved: number } {
+  if (needed <= 0) return { targets: [], saved: 0 }
+  const selected: MaskTarget[] = []
+  let saved = 0
+  for (const target of targets) {
+    if (saved >= needed) break
+    selected.push(target)
+    saved += Math.max(0, target.tokens - target.stubTokens)
+  }
+  return { targets: selected, saved }
 }
 
 /** Net tokens freed by trimming old tool results. */

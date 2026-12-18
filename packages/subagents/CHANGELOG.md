@@ -6,6 +6,10 @@
 
 - Run personas in-process on Agent Core via ctx.executeTool with capability checks, budgets and cancellation
 
+### Patch Changes
+
+- Fix web capability detection, Guard policy filtering, partial reports at budget limits, UTF-8 truncation and extra post-abort requests. Emit queued agent state immediately and validate configured web tools.
+
 ## 0.1.1
 
 ### Patch Changes

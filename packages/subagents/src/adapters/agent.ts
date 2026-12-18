@@ -84,11 +84,16 @@ export async function runAgentChild(input: AgentRunInput): Promise<AgentRunResul
     },
     streamFn: (streamModel, transcript, options) =>
       ctx.modelRegistry.streamSimple(streamModel, { messages: transcript.messages }, options),
+    // Stop before the loop asks for another model response after a budget abort/cancel.
+    finishTurn: () =>
+      input.parentStop.aborted || limitHit || timeoutHit ? { action: "end" } : undefined,
   })
 
   let limitHit = false
   let timeoutHit = false
   let errorHit = false
+  const collected: string[] = []
+  let collectedChars = 0
   const abort = () => agent.abort()
   input.parentStop.addEventListener("abort", abort, { once: true })
   const timer = setTimeout(
@@ -103,6 +108,17 @@ export async function runAgentChild(input: AgentRunInput): Promise<AgentRunResul
   agent.subscribe((event) => {
     if (event.type === "message_start" && event.message.role === "assistant") {
       result.startupMs ??= Date.now() - startedAt
+    }
+    if (event.type === "message_end" && event.message.role === "toolResult") {
+      const toolMessage = event.message as AgentMessage & { content?: unknown; toolName?: unknown }
+      const toolText = extractAssistantText(toolMessage.content).trim()
+      if (toolText && collectedChars < 4000) {
+        const snippet = toolText.slice(0, Math.min(800, 4000 - collectedChars))
+        const toolName = typeof toolMessage.toolName === "string" ? toolMessage.toolName : "tool"
+        collected.push(`${toolName}: ${snippet}`)
+        collectedChars += snippet.length
+      }
+      return
     }
     if (event.type !== "message_end" || event.message.role !== "assistant") return
     const message = event.message as AgentMessage & {
@@ -144,6 +160,12 @@ export async function runAgentChild(input: AgentRunInput): Promise<AgentRunResul
     input.parentStop.removeEventListener("abort", abort)
   }
 
+  if (result.text.trim() === "" && (limitHit || timeoutHit)) {
+    result.text =
+      collected.length > 0
+        ? `status: partial; stopped at budget after ${result.requests} requests\n${collected.join("\n")}`
+        : `status: partial; stopped at budget after ${result.requests} requests`
+  }
   result.outcome = childOutcome({
     text: result.text,
     cancelled: input.parentStop.aborted,

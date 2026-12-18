@@ -89,8 +89,10 @@ export function childOutcome(input: {
 }): ChildOutcome {
   if (input.cancelled) return "cancelled"
   const hasText = input.text.trim() !== ""
+  // Reaching a budget always returns what was collected as partial, even before a final answer.
+  if (input.limitHit) return "partial"
   if (!hasText) return "failed"
-  if (input.limitHit || input.stopReason === "length") return "partial"
+  if (input.stopReason === "length") return "partial"
   if (input.error || input.stopReason === "error" || input.stopReason === "aborted")
     return "partial"
   return "completed"

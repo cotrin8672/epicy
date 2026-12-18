@@ -33,6 +33,7 @@ export type DecideRequest = {
 const READ_TOOLS = new Set(["read", "grep", "find", "ls", "search"])
 const SENSITIVE_DIRS = new Set([".ssh", ".git"])
 const APPROVED_SEARCH_TOOLS = new Set(["web_search"])
+const APPROVED_FETCH_TOOLS = new Set(["web_fetch", "web_find", "web_click"])
 
 /** Clearly destructive shell commands: everything else runs without a question in trusted mode. */
 const DESTRUCTIVE_COMMANDS: readonly RegExp[] = [
@@ -75,17 +76,23 @@ function networkSearchDecision(
   web: GuardWebConfig,
 ): Decision {
   const blocked: Verdict = mode === "restricted" ? "deny" : "ask"
-  if (allowTools.includes(tool)) return { verdict: "allow", reason: "registered search tool" }
   const approved = APPROVED_SEARCH_TOOLS.has(tool) || /^mcp__exa__.*search/i.test(tool)
   if (approved) {
     if (mode === "trusted") return { verdict: "allow", reason: "approved search service" }
+    const searchHosts = web.searchHosts ?? []
     const allowed =
-      hostMatches(tool, web.searchHosts) ||
-      (web.searchHosts ?? []).some((entry) => entry.toLowerCase() === "exa")
+      allowTools.includes(tool) ||
+      hostMatches(tool, searchHosts) ||
+      hostMatches("mcp.exa.ai", searchHosts) ||
+      searchHosts.some((entry) => {
+        const lower = entry.toLowerCase().replace(/\.+$/, "")
+        return lower === "exa" || lower === "exa.ai" || lower === "mcp.exa.ai" || lower === "*"
+      })
     return allowed
       ? { verdict: "allow", reason: "approved search service" }
       : { verdict: "deny", reason: "search is not configured in restricted mode" }
   }
+  if (allowTools.includes(tool)) return { verdict: "allow", reason: "registered search tool" }
   return { verdict: blocked, reason: "unregistered external search service" }
 }
 
@@ -96,17 +103,24 @@ function networkFetchDecision(
   tool: string,
   web: GuardWebConfig,
 ): Decision {
-  if (allowTools.includes(tool)) return { verdict: "allow", reason: "registered fetch tool" }
+  const blocked: Verdict = mode === "restricted" ? "deny" : "ask"
+  const ref = typeof input.ref === "string" && input.ref.length > 0 ? input.ref : undefined
+  // web_find only reads a cached page or result; it makes no network request.
+  if (tool === "web_find" && ref !== undefined)
+    return { verdict: "allow", reason: "cached page search" }
+  // Only epicy's own ref-resolving fetch tools may take the reference path; an arbitrary MCP
+  // tool with a dummy ref must still pass normal URL/approval checks.
+  const refCapable = tool === "web_fetch" || tool === "web_click" || tool === "web_find"
+  if (refCapable && ref !== undefined) {
+    if (mode === "trusted") return { verdict: "allow", reason: "fetch by reference" }
+    const unrestricted = (web.fetchHosts ?? []).some((entry) => normalizeEntry(entry) === "*")
+    return allowTools.includes(tool) || unrestricted
+      ? { verdict: "allow", reason: "fetch by reference" }
+      : { verdict: "deny", reason: "fetch is not configured in restricted mode" }
+  }
   const raw = input.url
   if (typeof raw !== "string" || raw.length === 0) {
-    if (typeof input.ref === "string" && input.ref.length > 0) {
-      const configured = (web.fetchHosts ?? []).length > 0
-      if (mode === "trusted") return { verdict: "allow", reason: "fetch by reference" }
-      return configured
-        ? { verdict: "allow", reason: "fetch by reference" }
-        : { verdict: "deny", reason: "fetch is not configured in restricted mode" }
-    }
-    return { verdict: mode === "restricted" ? "deny" : "ask", reason: "fetch target is unknown" }
+    return { verdict: blocked, reason: "fetch target is unknown" }
   }
   const parsed = parseWebUrl(raw)
   if (!parsed) return { verdict: "deny", reason: "only public https URLs are allowed" }
@@ -114,10 +128,17 @@ function networkFetchDecision(
     return { verdict: "deny", reason: "cloud metadata is not allowed" }
   if (isLocalNetworkHost(parsed.host))
     return { verdict: "deny", reason: "local network fetch is not allowed" }
+  if (allowTools.includes(tool)) return { verdict: "allow", reason: "registered fetch tool" }
+  const approved = APPROVED_FETCH_TOOLS.has(tool) || /^mcp__exa__.*(fetch|crawl|browse)/i.test(tool)
+  if (!approved) return { verdict: blocked, reason: "unregistered external fetch service" }
   if (hostMatches(parsed.host, web.fetchHosts))
     return { verdict: "allow", reason: "fetch host is registered" }
   if (mode === "trusted") return { verdict: "allow", reason: "public https fetch" }
   return { verdict: "deny", reason: "fetch host is not configured in restricted mode" }
+}
+
+function normalizeEntry(entry: string): string {
+  return entry.toLowerCase().replace(/\.+$/, "")
 }
 
 /**

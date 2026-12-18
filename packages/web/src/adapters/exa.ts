@@ -12,6 +12,27 @@ import { type FetchLike, lookupAll } from "./http.ts"
 export const EXA_ENDPOINT = "https://mcp.exa.ai/mcp"
 export const EXA_SEARCH_TOOL = "web_search_exa"
 
+const MAX_SEARCH_RESPONSE_BYTES = 2 * 1024 * 1024
+
+/** Read a search response with the same size discipline as page fetching. */
+async function readLimitedText(response: Response): Promise<string> {
+  if (!response.body) return ""
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let text = ""
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) return text + decoder.decode()
+    size += value.byteLength
+    if (size > MAX_SEARCH_RESPONSE_BYTES) {
+      await reader.cancel()
+      throw new Error("search response is too large")
+    }
+    text += decoder.decode(value, { stream: true })
+  }
+}
+
 export class RateLimitError extends Error {
   constructor(message = "rate limited") {
     super(message)
@@ -82,7 +103,13 @@ export function createExaHttpProvider(options: ExaOptions): SearchProvider {
       })
       if (response.status === 429) throw new RateLimitError("exa rate limit reached")
       if (!response.ok) throw new Error(`search failed with status ${response.status}`)
-      const text = extractMcpText(await response.text(), response.headers.get("content-type"))
+      let text: string
+      try {
+        text = extractMcpText(await readLimitedText(response), response.headers.get("content-type"))
+      } catch (error) {
+        if (/rate.?limit|429/i.test(String(error))) throw new RateLimitError(String(error))
+        throw error
+      }
       return { results: parseExaResults(text).slice(0, request.limit) }
     },
   }

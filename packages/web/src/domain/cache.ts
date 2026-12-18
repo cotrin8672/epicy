@@ -87,18 +87,33 @@ export type WebRef = SearchRef | ViewRef | LinkRef
 /** Session reference ids: search0, view0, view0.link0. */
 export class RefStore {
   private readonly refs = new Map<string, WebRef>()
+  private readonly maxRefs: number
   private searchCount = 0
   private viewCount = 0
+
+  constructor(options: { maxRefs?: number } = {}) {
+    this.maxRefs = options.maxRefs ?? 1000
+  }
+
+  private trim(): void {
+    while (this.refs.size > this.maxRefs) {
+      const oldest = this.refs.keys().next()
+      if (oldest.done) break
+      this.refs.delete(oldest.value)
+    }
+  }
 
   addSearch(query: string, result: SearchRef["result"]): string {
     const ref = `search${this.searchCount++}`
     this.refs.set(ref, { kind: "search", query, result })
+    this.trim()
     return ref
   }
 
   addView(url: string): string {
     const ref = `view${this.viewCount++}`
     this.refs.set(ref, { kind: "view", url })
+    this.trim()
     return ref
   }
 
@@ -106,6 +121,7 @@ export class RefStore {
     const match = /^view(\d+)$/.exec(viewRef)
     const ref = `${viewRef}.link${match ? this.linkCount(viewRef) : 0}`
     this.refs.set(ref, { kind: "link", url })
+    this.trim()
     return ref
   }
 

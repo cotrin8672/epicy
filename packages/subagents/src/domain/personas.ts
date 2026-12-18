@@ -7,6 +7,47 @@ export const FORBIDDEN_TOOLS: readonly string[] = [
   "spawn_subagent",
 ]
 
+export type GuardPolicy =
+  | { denyAll: true }
+  | {
+      denyAll?: false | undefined
+      mode: "trusted" | "restricted"
+      allowTools: readonly string[]
+      searchHosts: readonly string[]
+      fetchHosts: readonly string[]
+    }
+
+/** Whether Guard's policy would let a persona use this tool in the current mode. */
+export function guardAllowsTool(tool: string, policy: GuardPolicy | undefined): boolean {
+  if (policy === undefined) return true
+  if (policy.denyAll) return false
+  if (policy.mode === "trusted") return true
+  if (policy.allowTools.includes(tool)) return true
+  if (tool === "web_find") return true
+  if (isWebSearchTool(tool)) {
+    if (tool !== "web_search" && !/^mcp__exa__/i.test(tool)) return false
+    const hosts = policy.searchHosts.map((entry) => entry.toLowerCase().replace(/\.+$/, ""))
+    return hosts.some(
+      (entry) =>
+        entry === "*" ||
+        entry === "exa" ||
+        entry === "exa.ai" ||
+        entry === "mcp.exa.ai" ||
+        entry === tool.toLowerCase(),
+    )
+  }
+  if (isWebFetchTool(tool)) {
+    if (
+      tool !== "web_fetch" &&
+      tool !== "web_click" &&
+      !/^mcp__exa__.*(fetch|crawl|browse)/i.test(tool)
+    )
+      return false
+    return policy.fetchHosts.some((entry) => entry.length > 0)
+  }
+  return READ_ONLY.includes(tool)
+}
+
 export type PersonasConfig = {
   personas: readonly string[]
   webTools?: readonly string[] | undefined
@@ -45,7 +86,6 @@ export function isWebSearchTool(name: string): boolean {
 export function isWebFetchTool(name: string): boolean {
   return (
     name === "web_fetch" ||
-    name === "web_find" ||
     name === "web_click" ||
     (name.startsWith("mcp__") && /(fetch|crawl|browse|get_page|read_url)/i.test(name))
   )
@@ -83,6 +123,14 @@ export function resolvePersona(
     )
     if (local.length > 0)
       return { ok: false, reason: `webTools must not include local tools (${local.join(", ")})` }
+    const unknown = wanted.filter(
+      (tool) => !isWebSearchTool(tool) && !isWebFetchTool(tool) && tool !== "web_find",
+    )
+    if (unknown.length > 0)
+      return {
+        ok: false,
+        reason: `webTools must be web search or fetch tools (${unknown.join(", ")})`,
+      }
     const available = [...new Set(wanted)].filter(
       (tool) => parentTools.includes(tool) && !FORBIDDEN_TOOLS.includes(tool),
     )

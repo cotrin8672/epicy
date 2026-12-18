@@ -62,6 +62,8 @@ describe("summarize", () => {
       childRequests: 0,
       childMs: 0,
       childTokens: { input: null, output: null, cacheRead: null, cacheWrite: null },
+      childStartupMs: 0,
+      childOutcomes: { completed: 0, partial: 0, failed: 0, cancelled: 0, other: 0 },
       toolCalls: { total: 0, direct: 0, nested: 0 },
       toolMs: 0,
       tokens: { input: null, output: null, cacheRead: null, cacheWrite: null },
@@ -71,8 +73,11 @@ describe("summarize", () => {
         searchMs: 0,
         searchOk: 0,
         searchErrors: 0,
+        fetchMs: 0,
         fetchOk: 0,
         fetchErrors: 0,
+        findOk: 0,
+        findErrors: 0,
         cacheHits: 0,
         rateLimited: 0,
         fetchedBytes: null,
@@ -205,8 +210,11 @@ describe("new telemetry metrics (plan v0.2)", () => {
       searchMs: 50,
       searchOk: 1,
       searchErrors: 1,
+      fetchMs: 20,
       fetchOk: 1,
       fetchErrors: 1,
+      findOk: 1,
+      findErrors: 0,
       cacheHits: 2,
       rateLimited: 1,
       fetchedBytes: 500,
@@ -245,6 +253,7 @@ describe("new telemetry metrics (plan v0.2)", () => {
     ])
     expect(summary.requests).toBe(1)
     expect(summary.childRequests).toBe(3)
+    expect(summary.childOutcomes.completed).toBe(1)
     expect(summary.tokens).toEqual({ input: 10, output: 5, cacheRead: null, cacheWrite: null })
     expect(summary.childTokens).toEqual({ input: 100, output: 20, cacheRead: null, cacheWrite: 7 })
   })
@@ -257,10 +266,19 @@ describe("new telemetry metrics (plan v0.2)", () => {
       ]),
     )
     expect(empty).toContain("search ok 0/err 1, avg 5 ms")
+    expect(empty).toContain("find ok 0/err 0")
     expect(empty).toContain("fetched unknown bytes")
     expect(empty).toContain("max estimate error unknown")
     const childOnly = formatSummary(summarize([childRecord({ requests: 0, elapsedMs: 0 })]))
-    expect(childOnly).not.toContain("subagents:")
+    expect(childOnly).toContain("subagents: 0 requests")
+    expect(childOnly).toContain("outcomes completed 1")
+  })
+
+  it("counts other subagent outcomes and startup time", () => {
+    const summary = summarize([childRecord({ outcome: "weird", startupMs: 12, elapsedMs: 30 })])
+    expect(summary.childStartupMs).toBe(12)
+    expect(summary.childOutcomes.other).toBe(1)
+    expect(formatSummary(summary)).toContain("/other 1")
   })
 
   it("prints the new sections only when they have data", () => {

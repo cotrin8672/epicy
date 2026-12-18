@@ -60,9 +60,14 @@ describe("Exa credential storage (Pi auth.json)", () => {
     await deleteExaApiKey() // no exa entry: no-op
   })
 
-  it("recovers from a malformed auth.json and prefers EXA_API_KEY", async () => {
+  it("refuses to overwrite a malformed auth.json and prefers EXA_API_KEY", async () => {
     await writeFile(join(dir, "auth.json"), "{broken", "utf8")
     expect(readExaApiKey()).toBeUndefined()
+    await expect(saveExaApiKey("stored")).rejects.toThrow("refusing to overwrite")
+    expect(await readFile(join(dir, "auth.json"), "utf8")).toBe("{broken")
+    await writeFile(join(dir, "auth.json"), "[]", "utf8")
+    await expect(saveExaApiKey("stored")).rejects.toThrow("not a JSON object")
+    await writeFile(join(dir, "auth.json"), "{}", "utf8")
     await saveExaApiKey("stored")
     expect(readExaApiKey()).toBe("stored")
     process.env.EXA_API_KEY = "  from-env  "

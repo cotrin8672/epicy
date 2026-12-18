@@ -7,6 +7,7 @@ import {
   type ExtensionFactory,
 } from "@earendil-works/pi-coding-agent"
 import { createPiHarness, type PiHarness } from "@internal/testing"
+import { Type } from "typebox"
 import { afterEach, expect, it, vi } from "vitest"
 import adaptiveEdit from "../../adaptive-edit/src/index.ts"
 import context from "../../context/src/index.ts"
@@ -34,7 +35,7 @@ const harness = async (options: Parameters<typeof createPiHarness>[0]) => {
   return h
 }
 
-const results = (h: PiHarness) =>
+const resultsFor = (h: PiHarness) =>
   h.session.sessionManager.getBranch().flatMap((e) =>
     e.type === "message" && e.message.role === "toolResult"
       ? [
@@ -70,7 +71,7 @@ it("Guard × Code Mode: a script cannot bypass the guard through nested tool cal
     ],
   })
   await h.session.prompt("go")
-  const [result] = results(h)
+  const [result] = resultsFor(h)
   expect(result?.text).toContain("pi-guard: sensitive path")
   expect(JSON.stringify(h.contexts)).not.toContain("CODEmodeSecret")
 })
@@ -100,7 +101,7 @@ it("Guard × Web: internal URLs are refused by the guard before any fetch", asyn
     ],
   })
   await h.session.prompt("go")
-  const [blocked, allowed] = results(h)
+  const [blocked, allowed] = resultsFor(h)
   expect(blocked).toMatchObject({
     isError: true,
     text: expect.stringContaining("pi-guard: local network fetch is not allowed"),
@@ -190,7 +191,7 @@ it("Web × Subagents: web_searcher searches, fetches and reports through the par
     ],
   })
   await h.session.prompt("go")
-  const [result] = results(h)
+  const [result] = resultsFor(h)
   expect(result).toMatchObject({
     isError: false,
     text: expect.stringMatching(/^web_searcher: completed \(3 requests, \d+ ms\)/),
@@ -230,7 +231,7 @@ it("Web × Subagents: cancelling the parent aborts an in-flight fetch and child"
     queueMicrotask(() => h.session.agent.abort())
   })
   await h.session.prompt("go")
-  const [result] = results(h)
+  const [result] = resultsFor(h)
   expect(result?.text).toMatch(/^web_searcher: cancelled/)
   expect(aborted).toBe(true)
   expect(net.calls.map((call) => call.url)).toEqual([
@@ -302,13 +303,25 @@ it("Web × Context × Guard: masked search results stay rereadable via refs whil
     ],
   })
   await h.session.prompt("go")
-  const [, , , fetched, denied] = results(h)
+  const [, , , fetched, denied] = resultsFor(h)
   expect(fetched?.isError).toBe(false)
   expect(fetched?.text).toContain("Refetched after masking")
   expect(denied).toMatchObject({
     isError: true,
     text: expect.stringContaining("pi-guard: sensitive path"),
   })
+  const branch = h.session.sessionManager.getBranch()
+  const firstEdit = branch.findIndex((entry) => entry.type === "context_edit")
+  const fetchCall = branch.findIndex(
+    (entry) =>
+      entry.type === "message" &&
+      entry.message.role === "assistant" &&
+      entry.message.content.some(
+        (block) => block.type === "toolCall" && block.name === "web_fetch",
+      ),
+  )
+  expect(firstEdit).toBeGreaterThan(-1)
+  expect(fetchCall).toBeGreaterThan(firstEdit)
   const projections = h.session.sessionManager
     .buildSessionProjection()
     .messages.map((message) => JSON.stringify("content" in message ? message.content : undefined))
@@ -352,7 +365,7 @@ it("Search × Subagents: an explorer reuses the parent search tool through the n
     ],
   })
   await h.session.prompt("go")
-  const [result] = results(h)
+  const [result] = resultsFor(h)
   expect(result).toMatchObject({
     isError: false,
     text: expect.stringMatching(/^explorer: completed \(2 requests/),
@@ -440,7 +453,7 @@ it("Adaptive Edit × Guard: a protected file is denied before editing, normal ed
     ],
   })
   await h.session.prompt("go")
-  const [denied, , edited] = results(h)
+  const [denied, , edited] = resultsFor(h)
   expect(denied).toMatchObject({
     isError: true,
     text: expect.stringContaining("pi-guard: sensitive path"),
@@ -456,6 +469,7 @@ it("Adaptive Edit × Code Mode: parallel edits of one file through nested calls 
     settings: { defaultTools: ["+codemode"] },
     files: {
       "note.txt": "alpha\nbeta\n",
+      "other.txt": "alpha\n",
       "harness.json": JSON.stringify({ plugins: { "adaptive-edit": { format: "replace" } } }),
     },
     responses: [
@@ -469,7 +483,7 @@ it("Adaptive Edit × Code Mode: parallel edits of one file through nested calls 
     ],
   })
   await h.session.prompt("go")
-  const codemodeResult = results(h).find((result) => result.tool === "codemode")
+  const codemodeResult = resultsFor(h).find((result) => result.tool === "codemode")
   expect(codemodeResult?.isError).toBe(false)
   const content = await readFile(join(h.dir, "note.txt"), "utf8")
   expect(content).toBe("omega\ngamma\n")
@@ -503,8 +517,127 @@ it("Subagents × Meter: parallel limit queues a third child and reports agents t
     ],
   })
   await h.session.prompt("go")
-  expect(results(h)).toHaveLength(3)
-  expect(results(h).every((result) => result.text.includes(": completed"))).toBe(true)
+  expect(resultsFor(h)).toHaveLength(3)
+  expect(resultsFor(h).every((result) => result.text.includes(": completed"))).toBe(true)
   expect(Math.max(...events.map((event) => event.running))).toBe(2)
   expect(events.some((event) => event.queued > 0)).toBe(true)
+  const meterEntries = h.session.sessionManager
+    .getBranch()
+    .filter((e) => e.type === "custom_message" && e.customType === "harness.meter.v1")
+  expect(JSON.stringify(meterEntries)).toContain("Agents 2/2")
+})
+
+it("Guard × Web: restricted mode allows configured hosts but denies metadata and unlisted hosts", async () => {
+  const calls: string[] = []
+  const fetch: FetchLike = async (url) => {
+    calls.push(url)
+    return new Response("<article><p>allowed page</p></article>", {
+      headers: { "content-type": "text/html" },
+    })
+  }
+  const h = await harness({
+    extensions: [guard, createWeb({ fetch, lookup: async () => ["93.184.216.34"] })],
+    files: {
+      "harness.json": JSON.stringify({
+        plugins: {
+          web: { enabled: true },
+          guard: {
+            enabled: true,
+            mode: "restricted",
+            nonInteractive: "denyOnAsk",
+            web: { fetchHosts: ["example.com"] },
+          },
+        },
+      }),
+    },
+    responses: [
+      fauxAssistantMessage(fauxToolCall("web_fetch", { url: "https://169.254.169.254/latest" })),
+      fauxAssistantMessage(fauxToolCall("web_fetch", { url: "https://other.test/" })),
+      fauxAssistantMessage(fauxToolCall("web_fetch", { url: "https://example.com/page" })),
+      fauxAssistantMessage("done"),
+    ],
+  })
+  await h.session.prompt("go")
+  const [metadata, unlisted, allowed] = resultsFor(h)
+  expect(metadata).toMatchObject({
+    isError: true,
+    text: expect.stringContaining("cloud metadata is not allowed"),
+  })
+  expect(unlisted).toMatchObject({
+    isError: true,
+    text: expect.stringContaining("fetch host is not configured"),
+  })
+  expect(allowed).toMatchObject({ isError: false, text: expect.stringContaining("allowed page") })
+  expect(calls).toEqual(["https://example.com/page"])
+})
+
+it("Guard × Subagents: restricted Guard policy hides web_searcher unless search and fetch are allowed", async () => {
+  const webTools: ExtensionFactory = (pi: ExtensionAPI) => {
+    for (const name of ["web_search", "web_fetch"]) {
+      pi.registerTool({
+        name,
+        label: name,
+        description: name,
+        parameters: Type.Object({}),
+        execute: async () => ({ content: [{ type: "text", text: "ok" }], details: undefined }),
+      })
+    }
+  }
+  const h = await harness({
+    extensions: [guard, webTools, subagents],
+    files: {
+      "harness.json": JSON.stringify({
+        plugins: {
+          guard: { enabled: true, mode: "restricted", nonInteractive: "denyOnAsk" },
+          subagents: { personas: ["web_searcher"] },
+        },
+      }),
+    },
+    responses: [
+      fauxAssistantMessage(fauxToolCall("spawn_subagent", { agent: "web_searcher", task: "x" })),
+      fauxAssistantMessage("done"),
+    ],
+  })
+  await h.session.prompt("go")
+  expect(resultsFor(h)).toEqual([
+    { tool: "spawn_subagent", isError: true, text: expect.stringContaining("web search tool") },
+  ])
+  expect(h.faux.state.callCount).toBe(2)
+})
+
+it("Adaptive Edit × Code Mode: conflicting parallel edits and nested reads stay safe", async () => {
+  const h = await harness({
+    extensions: [createCodemodeExtension(), adaptiveEdit],
+    settings: { defaultTools: ["+codemode"] },
+    files: {
+      "note.txt": "alpha\nbeta\n",
+      "other.txt": "alpha\n",
+      "harness.json": JSON.stringify({ plugins: { "adaptive-edit": { format: "replace" } } }),
+    },
+    responses: [
+      fauxAssistantMessage(fauxToolCall("read", { path: "note.txt" })),
+      fauxAssistantMessage(
+        fauxToolCall("codemode", {
+          code: 'const r = await Promise.allSettled([tools.edit({ path: "note.txt", old_string: "beta", new_string: "gamma" }), tools.edit({ path: "note.txt", old_string: "beta", new_string: "delta" })]); return r.map(x => x.status)',
+        }),
+      ),
+      fauxAssistantMessage(
+        fauxToolCall("codemode", {
+          code: 'await tools.read({ path: "other.txt" }); const r = await Promise.allSettled([tools.edit({ path: "other.txt", old_string: "alpha", new_string: "omega" })]); return r[0].status === "rejected" ? r[0].reason.message : "edited"',
+        }),
+      ),
+      fauxAssistantMessage("done"),
+    ],
+  })
+  await h.session.prompt("go")
+  const results = resultsFor(h)
+  const conflict = results.find((result) => result.tool === "codemode")
+  expect(conflict?.isError).toBe(false)
+  expect(conflict?.text).toContain("fulfilled")
+  expect(conflict?.text).toContain("rejected")
+  // The nested read inside codemode does not grant a write; the edit asks for a fresh read.
+  expect(results.filter((result) => result.tool === "codemode")).toHaveLength(2)
+  expect(results.filter((result) => result.tool === "codemode")[1]?.text).toContain("stale")
+  expect(await readFile(join(h.dir, "note.txt"), "utf8")).toBe("alpha\ngamma\n")
+  expect(await readFile(join(h.dir, "other.txt"), "utf8")).toBe("alpha\n")
 })

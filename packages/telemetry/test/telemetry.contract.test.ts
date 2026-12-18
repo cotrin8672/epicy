@@ -181,3 +181,53 @@ it("pins Pi's own rejections (unknown tool, invalid arguments) as errors, not bl
     ["read", "error"],
   ])
 })
+
+it("keeps context/mask events from later compaction epochs of the same session", async () => {
+  const laterEpoch = (pi: ExtensionAPI) =>
+    pi.on("turn_start", (_event, ctx) => {
+      const scope = scopeFrom(ctx, 2)
+      pi.events.emit("harness.v1.context", {
+        ...scope,
+        verdict: "candidate",
+        mode: "apply",
+        before: 1000,
+        reclaimable: 600,
+        estimatedError: 12,
+      })
+      pi.events.emit("harness.v1.mask", {
+        ...scope,
+        mode: "apply",
+        before: 1000,
+        saved: 550,
+        reason: "trim old tool results",
+      })
+    })
+  const h = await createPiHarness({
+    extensions: [telemetry, laterEpoch],
+    responses: [fauxAssistantMessage("done")],
+  })
+  harnesses.push(h)
+  await h.session.prompt("go")
+  const dir = telemetryDir(h.dir)
+  const records = await vi.waitFor(async () => {
+    const [name] = await readdir(dir)
+    if (!name) throw new Error("no file yet")
+    const found = (await readFile(join(dir, name), "utf8"))
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => JSON.parse(l) as TelemetryRecord)
+    if (!found.some((r) => r.kind === "mask")) throw new Error("no mask yet")
+    return found
+  })
+  expect(records.find((r) => r.kind === "context")).toMatchObject({
+    kind: "context",
+    verdict: "candidate",
+    mode: "apply",
+    estimatedError: 12,
+  })
+  expect(records.find((r) => r.kind === "mask")).toMatchObject({
+    kind: "mask",
+    mode: "apply",
+    saved: 550,
+  })
+})
