@@ -6,6 +6,10 @@
   dir: packages/adaptive-edit
   intents:
     - thin-turkeys-shake
+"@epicy/adaptive-edit@0.3.0":
+  dir: packages/adaptive-edit
+  intents:
+    - thick-tools-flow
 "@epicy/context@0.1.1":
   dir: packages/context
   intents:

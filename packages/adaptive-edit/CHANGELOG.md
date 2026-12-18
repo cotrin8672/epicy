@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+### Minor Changes
+
+- Use the guarded replace format by default; format native (or enabled false) keeps Pi's own edit and write
+
 ## 0.2.0
 
 ### Minor Changes
