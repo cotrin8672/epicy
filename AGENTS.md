@@ -57,7 +57,8 @@ pnpm check            # fmt:check + lint + typecheck + test (run before every co
 pnpm exec vitest run --project meter
 pnpm -r run build && pnpm check:pack && pnpm check:dist
 pnpm coverage         # per-layer floors in vitest.config.ts
-pnpm mutation         # Stryker on src/domain, break threshold in stryker.config.json
+pnpm mutation         # Stryker on src/domain, break threshold in stryker.config.json; incremental (the first
+                      # run takes ~2 min, later runs only redo mutants whose code or tests changed)
 pnpm change           # record a change intent for released packages
 ```
 
