@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1
+
+### Patch Changes
+
+- No longer treats a tool named "search" as a filesystem read
+
 ## 0.3.0
 
 ### Minor Changes

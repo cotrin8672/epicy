@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1
+
+### Patch Changes
+
+- explorer and reviewer use grep (the "search" tool name is gone)
+
 ## 0.4.0
 
 ### Minor Changes

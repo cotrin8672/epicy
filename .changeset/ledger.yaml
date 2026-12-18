@@ -34,6 +34,10 @@
   dir: packages/guard
   intents:
     - tidy-waves-refuse
+"@epicy/guard@0.3.1":
+  dir: packages/guard
+  intents:
+    - loud-ducks-wave
 "@epicy/meter@0.1.1":
   dir: packages/meter
   intents:
@@ -58,6 +62,10 @@
   dir: packages/search
   intents:
     - friendly-moons-shout
+"@epicy/search@0.4.0":
+  dir: packages/search
+  intents:
+    - old-wombats-shout
 "@epicy/shell@0.1.1":
   dir: packages/shell
   intents:
@@ -82,6 +90,10 @@
   dir: packages/subagents
   intents:
     - kind-hounds-draw
+"@epicy/subagents@0.4.1":
+  dir: packages/subagents
+  intents:
+    - chilly-lamps-remember
 "@epicy/telemetry@0.1.1":
   dir: packages/telemetry
   intents:
