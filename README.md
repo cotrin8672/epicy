@@ -5,19 +5,68 @@
 <p align="center">Small, independent extensions for the <a href="https://pi.dev">Pi coding agent</a>.<br>
 Install only the ones you need — like gears in an epicyclic train, each turns on its own.</p>
 
-| Package                                | What it does                                                 |
-| -------------------------------------- | ------------------------------------------------------------ |
-| [@epicy/meter](packages/meter)         | Shows the model its context use, turn and elapsed time       |
-| [@epicy/telemetry](packages/telemetry) | Local, anonymous usage records (tool time, outcomes, tokens) |
-| [@epicy/guard](packages/guard)         | Allows, asks or denies tool calls, nested calls included     |
+| Package                                        | npm                                                                                                             | What it does                                                 |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| [@epicy/meter](packages/meter)                 | [![npm](https://img.shields.io/npm/v/@epicy/meter)](https://www.npmjs.com/package/@epicy/meter)                 | Shows the model its context use, turn and elapsed time       |
+| [@epicy/shell](packages/shell)                 | [![npm](https://img.shields.io/npm/v/@epicy/shell)](https://www.npmjs.com/package/@epicy/shell)                 | One `bash` tool; long builds continue as background jobs     |
+| [@epicy/guard](packages/guard)                 | [![npm](https://img.shields.io/npm/v/@epicy/guard)](https://www.npmjs.com/package/@epicy/guard)                 | Allows, asks or denies tool calls, nested calls included     |
+| [@epicy/search](packages/search)               | [![npm](https://img.shields.io/npm/v/@epicy/search)](https://www.npmjs.com/package/@epicy/search)               | ripgrep search that spreads matches across files             |
+| [@epicy/adaptive-edit](packages/adaptive-edit) | [![npm](https://img.shields.io/npm/v/@epicy/adaptive-edit)](https://www.npmjs.com/package/@epicy/adaptive-edit) | Edit format per model; no edits on top of unseen changes     |
+| [@epicy/subagents](packages/subagents)         | [![npm](https://img.shields.io/npm/v/@epicy/subagents)](https://www.npmjs.com/package/@epicy/subagents)         | Read-only explorer / reviewer / web_searcher subagents       |
+| [@epicy/web](packages/web)                     | [![npm](https://img.shields.io/npm/v/@epicy/web)](https://www.npmjs.com/package/@epicy/web)                     | Safe `web_fetch`: HTTPS only, private addresses blocked      |
+| [@epicy/context](packages/context)             | [![npm](https://img.shields.io/npm/v/@epicy/context)](https://www.npmjs.com/package/@epicy/context)             | Shadow-mode decisions on trimming old tool results           |
+| [@epicy/telemetry](packages/telemetry)         | [![npm](https://img.shields.io/npm/v/@epicy/telemetry)](https://www.npmjs.com/package/@epicy/telemetry)         | Local, anonymous usage records (tool time, outcomes, tokens) |
+
+## Install
 
 ```sh
 pi install npm:@epicy/meter
+pi install npm:@epicy/shell
 ```
 
-Each package works alone. When several are installed they cooperate through versioned
-`pi.events` messages, never through direct imports. Settings live in `~/.pi/agent/harness.json`
-(see [the example](docs/plan/harness.example.json)).
+Some combinations that work well:
+
+| You want to…                          | Install                       |
+| ------------------------------------- | ----------------------------- |
+| see how much context and time is left | `meter`                       |
+| run long builds on Windows            | `shell`, `meter`              |
+| keep the model inside your workspace  | `guard`                       |
+| research papers or external specs     | `web`, `subagents`            |
+| compare harness setups                | `telemetry` (+ what you test) |
+
+Each package works alone. When several are installed they cooperate through versioned `pi.events`
+messages, never through direct imports — for example `meter` shows the job count that `shell`
+reports, and `telemetry` counts the model requests made by `subagents`.
+
+## Configuration
+
+Everything is optional. Settings live in `~/.pi/agent/harness.json`, and — for trusted projects —
+in `.pi/harness.json` (`guard`, `web` and `subagents` read the user file only, so a project can
+never widen what you allowed). Per-model overrides go under `profiles`:
+
+```json
+{
+  "plugins": {
+    "shell": { "waitSeconds": 120 },
+    "guard": { "mode": "trusted" },
+    "subagents": { "personas": ["explorer", "reviewer"] }
+  },
+  "profiles": {
+    "anthropic/claude-sonnet-5": { "adaptive-edit": { "format": "replace" } }
+  }
+}
+```
+
+Each package README lists its keys; [docs/plan/harness.example.json](docs/plan/harness.example.json)
+shows them all.
+
+## Supply chain
+
+Every release is built and published by GitHub Actions through
+[npm trusted publishing](https://docs.npmjs.com/trusted-publishers/), with a signed
+[provenance statement](https://docs.npmjs.com/generating-provenance-statements/) that links each
+tarball to the commit and workflow that built it. Before publishing, CI checks every tarball and
+loads the built bundle in a real Pi session. No npm token exists anywhere.
 
 ## Development
 
@@ -26,7 +75,7 @@ Node.js 26 and pnpm 12 (`mise install` picks both up from `mise.toml`).
 ```sh
 pnpm install
 pnpm check                              # format, lint, typecheck, tests
-pnpm exec vitest run --project meter # one package
+pnpm exec vitest run --project meter    # one package
 pnpm -r run build && pnpm check:pack    # build and verify the npm tarballs
 pnpm check:dist                         # the built dist loads in a real Pi
 pnpm coverage && pnpm mutation          # coverage floors, mutation score (src/domain)
@@ -35,6 +84,17 @@ pnpm coverage && pnpm mutation          # coverage floors, mutation score (src/d
 Contract tests run a real Pi session against a scripted model (`libs/testing`), so they are
 deterministic and need no API key. Rules for contributors and agents: [AGENTS.md](AGENTS.md).
 Design plan (Japanese): [docs/plan](docs/plan/README.md).
+
+### Releasing
+
+```sh
+pnpm change @epicy/shell --bump patch --summary "Fix …"   # with the change, in its PR
+pnpm version -r                                           # bump versions + CHANGELOGs
+git commit -am "release: …" && git push                   # Release workflow publishes
+```
+
+The [Release workflow](.github/workflows/release.yml) publishes every package whose version is not
+on npm yet, so it can simply be re-run after a failure.
 
 ## License
 

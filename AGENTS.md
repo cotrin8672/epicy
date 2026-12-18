@@ -61,4 +61,5 @@ pnpm mutation         # Stryker on src/domain, break threshold in stryker.config
 pnpm change           # record a change intent for released packages
 ```
 
-Never run `npm publish` by hand. Releases go through the Release PR (plan chapter 15).
+Never run `npm publish` by hand. Bump with `pnpm change` + `pnpm version -r` and push to main: the
+Release workflow publishes unpublished versions via npm trusted publishing (plan chapter 15).
