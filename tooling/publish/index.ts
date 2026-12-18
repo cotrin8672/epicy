@@ -27,7 +27,16 @@ for (const dir of readdirSync("packages")) {
   console.log(`publish ${name}@${version}`)
   // "./" is required: npm reads "artifacts/x.tgz" as a GitHub "user/repo" shorthand.
   const tarball = `./artifacts/epicy-${dir}-${version}.tgz`
-  execFileSync("npm", ["publish", tarball, "--access", "public", "--ignore-scripts"], {
-    stdio: "inherit",
-  })
+  try {
+    execFileSync("npm", ["publish", tarball, "--access", "public", "--ignore-scripts"], {
+      stdio: ["ignore", "inherit", "pipe"],
+      encoding: "utf8",
+    })
+  } catch (error) {
+    const stderr = String((error as { stderr?: unknown }).stderr)
+    process.stderr.write(stderr)
+    // `npm view` reads a lagging CDN, so a version published moments ago can look missing.
+    if (!stderr.includes("cannot publish over the previously published versions")) throw error
+    console.log(`skip ${name}@${version} (already on npm)`)
+  }
 }
