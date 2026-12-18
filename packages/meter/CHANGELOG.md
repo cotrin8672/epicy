@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+### Minor Changes
+
+- Show context percent, agent count and compaction remaining turns
+
 ## 0.1.1
 
 ### Patch Changes

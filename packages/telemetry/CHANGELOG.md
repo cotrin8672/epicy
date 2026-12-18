@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+### Minor Changes
+
+- Record guard, web, context, compaction and subagent metrics with bounded detail memory
+
 ## 0.1.1
 
 ### Patch Changes

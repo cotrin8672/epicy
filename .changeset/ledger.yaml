@@ -6,14 +6,26 @@
   dir: packages/context
   intents:
     - fair-trees-relax
+"@epicy/context@0.2.0":
+  dir: packages/context
+  intents:
+    - quick-monkeys-rhyme
 "@epicy/guard@0.1.1":
   dir: packages/guard
   intents:
     - fair-trees-relax
+"@epicy/guard@0.2.0":
+  dir: packages/guard
+  intents:
+    - little-tables-judge
 "@epicy/meter@0.1.1":
   dir: packages/meter
   intents:
     - fair-trees-relax
+"@epicy/meter@0.2.0":
+  dir: packages/meter
+  intents:
+    - curvy-spoons-invent
 "@epicy/search@0.1.1":
   dir: packages/search
   intents:
@@ -26,11 +38,23 @@
   dir: packages/subagents
   intents:
     - fair-trees-relax
+"@epicy/subagents@0.2.0":
+  dir: packages/subagents
+  intents:
+    - lucky-cherries-listen
 "@epicy/telemetry@0.1.1":
   dir: packages/telemetry
   intents:
     - fair-trees-relax
+"@epicy/telemetry@0.2.0":
+  dir: packages/telemetry
+  intents:
+    - dry-seas-destroy
 "@epicy/web@0.1.1":
   dir: packages/web
   intents:
     - fair-trees-relax
+"@epicy/web@0.2.0":
+  dir: packages/web
+  intents:
+    - silent-seals-dig

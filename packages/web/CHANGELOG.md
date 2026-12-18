@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+### Minor Changes
+
+- Add Exa-backed web_search, reference ids, web_find, cache, settings commands, Readability extraction and DNS pinning
+
 ## 0.1.1
 
 ### Patch Changes

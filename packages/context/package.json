@@ -1,6 +1,6 @@
 {
   "name": "@epicy/context",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Shadow or opt-in apply masking of old tool results before Pi compaction",
   "keywords": [
     "pi-package"

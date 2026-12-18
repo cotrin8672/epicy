@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+### Minor Changes
+
+- Use Pi token estimates, protect key results, and add opt-in apply mode masking via context_edit
+
 ## 0.1.1
 
 ### Patch Changes
