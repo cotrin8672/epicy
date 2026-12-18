@@ -19,6 +19,7 @@ import {
   type LookupLike,
 } from "./adapters/http.ts"
 import { BoundedTtlCache, RefStore, type WebRef } from "./domain/cache.ts"
+import { webCompletions } from "./domain/commands.ts"
 import { formatPage, type FetchedPage, type PageLink } from "./domain/content.ts"
 import {
   formatSearchResults,
@@ -126,6 +127,7 @@ export function createWeb(deps: WebDeps = {}) {
 
     pi.registerCommand("web", {
       description: "Web settings: /web [status|enable|disable|login|logout|provider|clear]",
+      getArgumentCompletions: webCompletions,
       handler: async (args, ctx) => {
         const sub = args.trim().split(/\s+/)[0]?.toLowerCase() ?? ""
         if (sub === "enable" || sub === "disable") {

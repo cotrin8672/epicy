@@ -19,6 +19,7 @@ import {
   parseExaResults,
   truncateToTokens,
 } from "../src/domain/search.ts"
+import { webCompletions } from "../src/domain/commands.ts"
 import { isBlockedHostname, mappedIPv4, parseAllowedUrl } from "../src/domain/url.ts"
 
 describe("search parsing", () => {
@@ -699,5 +700,27 @@ describe("mutation-hardening assertions", () => {
     expect(parseExaResults(JSON.stringify([{ title: "", url: "https://e.test/" }]))).toEqual([
       { title: "https://e.test/", url: "https://e.test/", snippet: "", publishedAt: undefined },
     ])
+  })
+})
+
+describe("webCompletions", () => {
+  it("lists every subcommand for an empty prefix and filters by prefix", () => {
+    expect(webCompletions("")?.map((item) => item.value)).toEqual([
+      "status",
+      "enable",
+      "disable",
+      "login",
+      "logout",
+      "provider",
+      "clear",
+    ])
+    expect(webCompletions("lo")?.map((item) => item.value)).toEqual(["login", "logout"])
+    expect(webCompletions("DIS")?.map((item) => item.value)).toEqual(["disable"])
+    expect(webCompletions("login")?.map((item) => item.value)).toEqual(["login"])
+  })
+  it("offers nothing for an unknown word or after a complete subcommand", () => {
+    expect(webCompletions("zzz")).toBeNull()
+    expect(webCompletions("login ")).toBeNull()
+    expect(webCompletions("login x")).toBeNull()
   })
 })

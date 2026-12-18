@@ -1,6 +1,12 @@
 import * as fc from "fast-check"
 import { describe, expect, it } from "vitest"
-import { formatMeter, growthP75, nearCompaction, shouldAppend } from "../src/domain/meter.ts"
+import {
+  formatMeter,
+  growthP75,
+  meterCompletions,
+  nearCompaction,
+  shouldAppend,
+} from "../src/domain/meter.ts"
 
 describe("formatMeter (plan v0.2)", () => {
   it.each([
@@ -130,5 +136,14 @@ describe("shouldAppend", () => {
     ["error", 1, false, false],
   ] as const)("%s, %i results, duplicate %s => %s", (outcome, results, duplicate, expected) => {
     expect(shouldAppend(outcome, results, duplicate)).toBe(expected)
+  })
+})
+
+describe("meterCompletions", () => {
+  it("completes the delivery modes", () => {
+    expect(meterCompletions("")?.map((item) => item.value)).toEqual(["model", "tui", "off"])
+    expect(meterCompletions("m")?.map((item) => item.value)).toEqual(["model"])
+    expect(meterCompletions("x")).toBeNull()
+    expect(meterCompletions("tui ")).toBeNull()
   })
 })

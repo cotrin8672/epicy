@@ -2,7 +2,13 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { loadConfig } from "@internal/config"
 import { type Events, sameScope, type Scope, scopeFrom } from "@internal/contracts"
 import { type Static, Type } from "typebox"
-import { formatMeter, growthP75, nearCompaction, shouldAppend } from "./domain/meter.ts"
+import {
+  formatMeter,
+  growthP75,
+  meterCompletions,
+  nearCompaction,
+  shouldAppend,
+} from "./domain/meter.ts"
 
 const CUSTOM_TYPE = "harness.meter.v1"
 const Delivery = Type.Union([Type.Literal("model"), Type.Literal("tui"), Type.Literal("off")])
@@ -124,6 +130,7 @@ export default function meter(pi: ExtensionAPI) {
 
   pi.registerCommand("hmeter", {
     description: "Meter delivery for this session: model, tui or off",
+    getArgumentCompletions: meterCompletions,
     handler: async (args, ctx) => {
       const mode = args.trim()
       if (mode !== "model" && mode !== "tui" && mode !== "off") {

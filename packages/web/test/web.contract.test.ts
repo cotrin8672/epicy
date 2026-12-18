@@ -288,3 +288,11 @@ it("is enabled by default: installing the package is enough, no settings file ne
   const active = h.session.getActiveToolNames()
   expect(active).toEqual(expect.arrayContaining(["web_search", "web_fetch", "web_find"]))
 })
+
+it("registers /web with argument completion", async () => {
+  h = await createPiHarness({ extensions: [web], responses: [fauxAssistantMessage("done")] })
+  const command = h.session.extensionRunner.getCommand("web")
+  expect((await command?.getArgumentCompletions?.("st"))?.map((item) => item.value)).toEqual([
+    "status",
+  ])
+})

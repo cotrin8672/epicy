@@ -1,3 +1,16 @@
+/** `/hmeter <TAB>`: delivery modes starting with what is typed. */
+export function meterCompletions(
+  prefix: string,
+): { value: string; label: string; description: string }[] | null {
+  const modes = [
+    { value: "model", label: "model", description: "Hidden line for the model after tool results" },
+    { value: "tui", label: "tui", description: "Status bar only; the model sees nothing" },
+    { value: "off", label: "off", description: "No meter" },
+  ]
+  const found = modes.filter((item) => item.value.startsWith(prefix.toLowerCase()))
+  return found.length > 0 && !/\s/.test(prefix) ? found : null
+}
+
 export type AgentsInfo = { running: number; max: number }
 
 export type MeterInput = {

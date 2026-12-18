@@ -5,6 +5,7 @@ import { type ExtensionAPI, getAgentDir } from "@earendil-works/pi-coding-agent"
 import { loadConfig } from "@internal/config"
 import { type Events, type Scope, scopeFrom } from "@internal/contracts"
 import { type Static, Type } from "typebox"
+import { statsCompletions } from "./domain/commands.ts"
 import { classifyOutcome } from "./domain/outcome.ts"
 import type { TelemetryRecord } from "./domain/records.ts"
 import { RingBuffer } from "./domain/ring.ts"
@@ -231,6 +232,7 @@ export default function telemetry(pi: ExtensionAPI) {
 
   pi.registerCommand("hstats", {
     description: "Show this session's telemetry summary, or /hstats clear to delete it",
+    getArgumentCompletions: statsCompletions,
     handler: async (args, ctx) => {
       if (!enabled) {
         ctx.ui.notify("pi-telemetry is disabled (epicy/telemetry.json)", "info")

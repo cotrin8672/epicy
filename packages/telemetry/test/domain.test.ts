@@ -1,3 +1,4 @@
+import { statsCompletions } from "../src/domain/commands.ts"
 import * as fc from "fast-check"
 import { describe, expect, it } from "vitest"
 import { classifyOutcome } from "../src/domain/outcome.ts"
@@ -379,5 +380,14 @@ describe("subagent requests (plan ch.03: parent 2 + child 3 = 5 requests)", () =
       toolCalls: { nested: 1 },
     })
     expect(formatSummary(summary).split("\n")[0]).toBe("requests: 5 (this session 2, subagents 3)")
+  })
+})
+
+describe("statsCompletions", () => {
+  it("offers clear only", () => {
+    expect(statsCompletions("")?.map((item) => item.value)).toEqual(["clear"])
+    expect(statsCompletions("cl")?.map((item) => item.value)).toEqual(["clear"])
+    expect(statsCompletions("x")).toBeNull()
+    expect(statsCompletions("clear ")).toBeNull()
   })
 })
