@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1
+
+### Patch Changes
+
+- Argument completion for the slash command
+
 ## 0.4.0
 
 ### Minor Changes

@@ -50,6 +50,10 @@
   dir: packages/meter
   intents:
     - little-emus-unite
+"@epicy/meter@0.3.1":
+  dir: packages/meter
+  intents:
+    - cool-birds-tie
 "@epicy/search@0.1.1":
   dir: packages/search
   intents:
@@ -106,6 +110,10 @@
   dir: packages/telemetry
   intents:
     - spicy-eggs-dress
+"@epicy/telemetry@0.3.1":
+  dir: packages/telemetry
+  intents:
+    - good-ants-sip
 "@epicy/web@0.1.1":
   dir: packages/web
   intents:
@@ -122,3 +130,7 @@
   dir: packages/web
   intents:
     - cool-donkeys-leave
+"@epicy/web@0.4.1":
+  dir: packages/web
+  intents:
+    - small-flowers-drum

@@ -1,6 +1,6 @@
 {
   "name": "@epicy/web",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Exa web search plus safe page fetch and page search for Pi, with refs and cache",
   "keywords": [
     "pi-package"
