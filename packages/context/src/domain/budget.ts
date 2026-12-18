@@ -10,27 +10,63 @@ export function growthP75(samples: readonly number[]): number {
   return Math.max(MIN_GROWTH, positive[Math.ceil(0.75 * positive.length) - 1]!)
 }
 
-const CHARS_PER_TOKEN = 4
-/** Cost of the one-line stub that replaces a trimmed result. */
-export const STUB_TOKENS = 32
+/** A tool result: estimated tokens, age in turns, protection flags, and its replacement stub. */
+export type ToolResultSample = {
+  id?: string | undefined
+  tokens: number
+  age: number
+  protected?: boolean | undefined
+  duplicate?: boolean | undefined
+  stubTokens: number
+  stubText?: string | undefined
+}
 
-/** A tool result: its text size and how many turns old it is (0 = the newest). */
-export type ToolResultSample = { chars: number; age: number }
+export type MaskTarget = {
+  id: string
+  stubText: string
+  tokens: number
+  stubTokens: number
+  duplicate: boolean
+}
 
 /**
- * Net tokens freed by trimming old tool results: everything outside the protected window (the
- * current turn and the newest `keepRecentTokens` of tool output), minus one stub each.
+ * Plan a batch of masks: keep the current turn and the newest keepRecentTokens of tool output,
+ * skip protected results, subtract the actual stub size, and prefer duplicate outputs first.
  */
+export function planMasks(
+  samples: readonly ToolResultSample[],
+  keepRecentTokens: number,
+): { saved: number; targets: MaskTarget[] } {
+  let kept = 0
+  let saved = 0
+  const targets: MaskTarget[] = []
+  for (const sample of [...samples].sort((a, b) => a.age - b.age)) {
+    if (sample.age === 0 || kept < keepRecentTokens) {
+      kept += sample.tokens
+      continue
+    }
+    if (sample.protected) continue
+    const freed = Math.max(0, sample.tokens - sample.stubTokens)
+    if (freed === 0) continue
+    saved += freed
+    if (sample.id !== undefined && sample.stubText !== undefined) {
+      targets.push({
+        id: sample.id,
+        stubText: sample.stubText,
+        tokens: sample.tokens,
+        stubTokens: sample.stubTokens,
+        duplicate: sample.duplicate === true,
+      })
+    }
+  }
+  targets.sort((a, b) => Number(b.duplicate) - Number(a.duplicate))
+  return { saved, targets }
+}
+
+/** Net tokens freed by trimming old tool results. */
 export function reclaimableTokens(
   samples: readonly ToolResultSample[],
   keepRecentTokens: number,
 ): number {
-  let kept = 0
-  let saved = 0
-  for (const sample of [...samples].sort((a, b) => a.age - b.age)) {
-    const tokens = Math.ceil(sample.chars / CHARS_PER_TOKEN)
-    if (sample.age === 0 || kept < keepRecentTokens) kept += tokens
-    else saved += Math.max(0, tokens - STUB_TOKENS)
-  }
-  return saved
+  return planMasks(samples, keepRecentTokens).saved
 }

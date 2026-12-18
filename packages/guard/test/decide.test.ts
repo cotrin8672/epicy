@@ -1,6 +1,7 @@
 import { posix } from "node:path"
 import * as fc from "fast-check"
 import { describe, expect, it } from "vitest"
+import { capabilityOf } from "../src/domain/capability.ts"
 import {
   type DecideRequest,
   decide,
@@ -9,6 +10,14 @@ import {
   type Verdict,
 } from "../src/domain/decide.ts"
 import { containsPath, type Paths } from "../src/domain/paths.ts"
+import {
+  hostMatches,
+  isCloudMetadataHost,
+  isLocalNetworkHost,
+  isPrivateAddress,
+  mappedIPv4,
+  parseWebUrl,
+} from "../src/domain/web.ts"
 
 const paths: Paths = {
   resolve: (input, cwd) => posix.resolve(cwd, input),
@@ -64,9 +73,9 @@ const table: [string, Partial<DecideRequest>, Verdict, Verdict][] = [
   ["destructive bash", { tool: "bash", input: { command: "rm -rf build" } }, "ask", "deny"],
   ["unknown tool", { tool: "mcp__docs__search" }, "ask", "deny"],
   [
-    "unknown tool with readOnlyHint (unverified: trusted only)",
+    "unknown tool with readOnlyHint is not auto-allowed",
     { tool: "mcp__docs__search", readOnlyHint: true },
-    "allow",
+    "ask",
     "deny",
   ],
   [
@@ -76,6 +85,150 @@ const table: [string, Partial<DecideRequest>, Verdict, Verdict][] = [
     "deny",
   ],
   ["tool in allowTools", { tool: "mcp__x", allowTools: ["mcp__x"] }, "allow", "allow"],
+  [
+    "web_search trusted / restricted unconfigured",
+    { tool: "web_search", input: { query: "x" } },
+    "allow",
+    "deny",
+  ],
+  [
+    "web_search restricted configured",
+    { tool: "web_search", input: { query: "x" }, web: { searchHosts: ["exa"] } },
+    "allow",
+    "allow",
+  ],
+  [
+    "unregistered search tool trusted asks",
+    { tool: "mcp__other__search", input: { query: "x" } },
+    "ask",
+    "deny",
+  ],
+  [
+    "approved Exa MCP search tool",
+    { tool: "mcp__exa__web_search_exa", input: { query: "x" } },
+    "allow",
+    "deny",
+  ],
+  [
+    "approved Exa MCP search allowed by restricted config",
+    {
+      tool: "mcp__exa__web_search_exa",
+      input: { query: "x" },
+      web: { searchHosts: ["exa"] },
+    },
+    "allow",
+    "allow",
+  ],
+  [
+    "allowed web_search via allowTools",
+    { tool: "web_search", input: { query: "x" }, allowTools: ["web_search"] },
+    "allow",
+    "allow",
+  ],
+  [
+    "empty url is an unknown fetch target",
+    { tool: "web_fetch", input: { url: "" } },
+    "ask",
+    "deny",
+  ],
+  [
+    "empty ref is an unknown fetch target",
+    { tool: "web_fetch", input: { ref: "" } },
+    "ask",
+    "deny",
+  ],
+  [
+    "public https fetch allowed in trusted only",
+    { tool: "web_fetch", input: { url: "https://example.com/page" } },
+    "allow",
+    "deny",
+  ],
+  [
+    "public https fetch allowed in restricted when host listed",
+    {
+      tool: "web_fetch",
+      input: { url: "https://docs.example.com/page" },
+      web: { fetchHosts: ["example.com"] },
+    },
+    "allow",
+    "allow",
+  ],
+  [
+    "local network fetch denied in both modes even when listed",
+    {
+      tool: "web_fetch",
+      input: { url: "https://192.168.1.2/" },
+      web: { fetchHosts: ["*"] },
+    },
+    "deny",
+    "deny",
+  ],
+  [
+    "cloud metadata fetch denied in both modes",
+    { tool: "web_fetch", input: { url: "https://169.254.169.254/latest" } },
+    "deny",
+    "deny",
+  ],
+  [
+    "http fetch denied",
+    { tool: "web_fetch", input: { url: "http://example.com/" } },
+    "deny",
+    "deny",
+  ],
+  [
+    "fetch with credentials denied",
+    { tool: "web_fetch", input: { url: "https://user:pw@example.com/" } },
+    "deny",
+    "deny",
+  ],
+  [
+    "fetch by reference trusted / restricted configured",
+    {
+      tool: "web_fetch",
+      input: { ref: "search0" },
+      web: { fetchHosts: ["example.com"] },
+    },
+    "allow",
+    "allow",
+  ],
+  [
+    "web_find is a network fetch of a cached view",
+    { tool: "web_find", input: { ref: "view0", pattern: "x" } },
+    "allow",
+    "deny",
+  ],
+  [
+    "fetch by reference denied in restricted without fetchHosts",
+    { tool: "web_fetch", input: { ref: "search0" } },
+    "allow",
+    "deny",
+  ],
+  ["fetch with unknown target", { tool: "web_fetch", input: {} }, "ask", "deny"],
+  [
+    "allowTools allows a registered fetch tool",
+    { tool: "web_fetch", input: {}, allowTools: ["web_fetch"] },
+    "allow",
+    "allow",
+  ],
+  [
+    "searchHosts wildcard allows search in restricted",
+    { tool: "web_search", input: { query: "x" }, web: { searchHosts: ["*"] } },
+    "allow",
+    "allow",
+  ],
+  [
+    "unregistered search in trusted asks and restricted denies",
+    { tool: "mcp__other__search", input: { query: "x" } },
+    "ask",
+    "deny",
+  ],
+  ["spawn_subagent allowed", { tool: "spawn_subagent", input: {} }, "allow", "allow"],
+  [
+    "nested spawn_subagent denied",
+    { tool: "spawn_subagent", input: {}, nested: true },
+    "deny",
+    "deny",
+  ],
 ]
 
 describe("decide", () => {
@@ -240,4 +393,253 @@ describe("isSensitivePath / isDestructiveCommand: spacing and flag order", () =>
     "del  /s /q build",
     "del /qs build",
   ])("%s is destructive", (command) => expect(isDestructiveCommand(command)).toBe(true))
+})
+
+describe("exact reasons (guard messages are part of the contract)", () => {
+  it.each([
+    [
+      { tool: "read", input: { path: "src/a.ts" } },
+      "trusted",
+      "allow",
+      "read inside allowed roots",
+    ],
+    [{ tool: "write", input: {} }, "trusted", "ask", "write target is unknown"],
+    [{ tool: "read", input: { path: ".env" } }, "restricted", "deny", "sensitive path"],
+    [
+      { tool: "write", input: { path: "/outside/x" } },
+      "trusted",
+      "ask",
+      "write outside allowed roots",
+    ],
+    [
+      { tool: "bash", input: { command: "ls" } },
+      "restricted",
+      "deny",
+      "shell is not allowed in restricted mode",
+    ],
+    [
+      { tool: "bash", input: { command: "rm -rf x" } },
+      "trusted",
+      "ask",
+      "destructive shell command",
+    ],
+    [{ tool: "bash", input: { command: "ls" } }, "trusted", "allow", "shell command"],
+    [{ tool: "bash", input: {} }, "trusted", "allow", "shell command"],
+    [{ tool: "spawn_subagent", input: {} }, "trusted", "allow", "agent spawn"],
+    [
+      { tool: "spawn_subagent", input: {}, nested: true },
+      "trusted",
+      "deny",
+      "nested subagent calls are not allowed",
+    ],
+    [
+      { tool: "mcp__x", input: {}, allowTools: ["mcp__x"] },
+      "trusted",
+      "allow",
+      "listed in allowTools",
+    ],
+    [{ tool: "mcp__x", input: {}, readOnlyHint: true }, "trusted", "ask", "unclassified tool"],
+    [
+      { tool: "web_search", input: {}, allowTools: ["web_search"] },
+      "trusted",
+      "allow",
+      "registered search tool",
+    ],
+    [
+      { tool: "web_search", input: {} },
+      "restricted",
+      "deny",
+      "search is not configured in restricted mode",
+    ],
+    [
+      { tool: "mcp__other__search", input: {} },
+      "trusted",
+      "ask",
+      "unregistered external search service",
+    ],
+    [
+      { tool: "web_fetch", input: {}, allowTools: ["web_fetch"] },
+      "trusted",
+      "allow",
+      "registered fetch tool",
+    ],
+    [{ tool: "web_fetch", input: { ref: "search0" } }, "trusted", "allow", "fetch by reference"],
+    [
+      { tool: "web_fetch", input: { ref: "search0" } },
+      "restricted",
+      "deny",
+      "fetch is not configured in restricted mode",
+    ],
+    [{ tool: "web_fetch", input: {} }, "trusted", "ask", "fetch target is unknown"],
+    [
+      { tool: "web_fetch", input: { url: "http://x.test/" } },
+      "trusted",
+      "deny",
+      "only public https URLs are allowed",
+    ],
+    [
+      { tool: "web_fetch", input: { url: "https://169.254.169.254/" } },
+      "trusted",
+      "deny",
+      "cloud metadata is not allowed",
+    ],
+    [
+      { tool: "web_fetch", input: { url: "https://10.0.0.1/" } },
+      "trusted",
+      "deny",
+      "local network fetch is not allowed",
+    ],
+    [
+      {
+        tool: "web_fetch",
+        input: { url: "https://docs.example.com/" },
+        web: { fetchHosts: ["example.com"] },
+      },
+      "trusted",
+      "allow",
+      "fetch host is registered",
+    ],
+    [
+      { tool: "web_fetch", input: { url: "https://example.com/" } },
+      "trusted",
+      "allow",
+      "public https fetch",
+    ],
+    [
+      { tool: "web_fetch", input: { url: "https://example.com/" } },
+      "restricted",
+      "deny",
+      "fetch host is not configured in restricted mode",
+    ],
+  ] as [Partial<DecideRequest>, "trusted" | "restricted", Verdict, string][])(
+    "%o => %s (%s)",
+    (over, mode, verdict, reason) => {
+      expect(decide({ ...base, ...over, mode })).toEqual({ verdict, reason })
+    },
+  )
+})
+
+describe("capabilities", () => {
+  it.each([
+    ["read", "filesystem.read"],
+    ["grep", "filesystem.read"],
+    ["write", "filesystem.write"],
+    ["edit", "filesystem.write"],
+    ["bash", "shell.execute"],
+    ["powershell", "shell.execute"],
+    ["web_search", "network.search"],
+    ["web_fetch", "network.fetch"],
+    ["web_find", "network.fetch"],
+    ["spawn_subagent", "agent.spawn"],
+  ] as const)("%s => %s", (tool, capability) => {
+    expect(capabilityOf(tool)).toBe(capability)
+  })
+  it.each([
+    ["mcp__exa__web_search_exa", "network.search"],
+    ["mcp__other__search", "network.search"],
+    ["mcp__exa__crawling_exa", "network.fetch"],
+  ] as const)("%s => %s", (tool, capability) => {
+    expect(capabilityOf(tool)).toBe(capability)
+  })
+  it.each(["codemode", "unknown"])("%s is unclassified", (tool) => {
+    expect(capabilityOf(tool)).toBeUndefined()
+  })
+  it.each(["find", "ls", "grep", "search"])("%s is a filesystem read", (tool) => {
+    expect(capabilityOf(tool)).toBe("filesystem.read")
+  })
+})
+
+describe("web host rules", () => {
+  it.each([
+    "https://example.com/a",
+    "https://[2001:4860:4860::8888]/",
+    "https://sub.example.com:8443/path?q=1",
+  ])("parses %s", (raw) => expect(parseWebUrl(raw)).toBeDefined())
+  it.each(["http://example.com/", "https://u:p@example.com/", "not a url"])("refuses %s", (raw) => {
+    expect(parseWebUrl(raw)).toBeUndefined()
+  })
+  it.each([
+    "127.0.0.1",
+    "10.1.2.3",
+    "169.254.169.254",
+    "192.168.0.1",
+    "::1",
+    "fc00::1",
+    "fe80::1",
+    "::ffff:127.0.0.1",
+  ])("%s is private", (address) => expect(isPrivateAddress(address)).toBe(true))
+  it.each(["93.184.216.34", "8.8.8.8", "2001:4860:4860::8888"])("%s is public", (address) =>
+    expect(isPrivateAddress(address)).toBe(false),
+  )
+  it("handles IPv4-mapped hex and malformed addresses", () => {
+    expect(isPrivateAddress("::ffff:7f00:1")).toBe(true)
+    expect(isPrivateAddress("not-an-ip")).toBe(true)
+  })
+  it.each(["metadata.google.internal", "169.254.169.254", "100.100.100.200", "fd00:ec2::254"])(
+    "%s is cloud metadata",
+    (host) => expect(isCloudMetadataHost(host)).toBe(true),
+  )
+  it.each(["10.0.0.1", "example.com"])("%s is not cloud metadata", (host) =>
+    expect(isCloudMetadataHost(host)).toBe(false),
+  )
+  it("example.com is not cloud metadata", () => {
+    expect(isCloudMetadataHost("example.com")).toBe(false)
+  })
+  it.each([
+    "localhost",
+    "app.localhost",
+    "x.local",
+    "service.internal",
+    "printer.home.arpa",
+    "10.0.0.1",
+  ])("%s is local", (host) => expect(isLocalNetworkHost(host)).toBe(true))
+  it("example.com is not local", () => {
+    expect(isLocalNetworkHost("example.com")).toBe(false)
+  })
+  it("tests bracket stripping and exact host normalization", () => {
+    expect(isLocalNetworkHost("[::1]")).toBe(true)
+    expect(isLocalNetworkHost("x[::1]")).toBe(false)
+    expect(isLocalNetworkHost("[example.com]")).toBe(false)
+    expect(isCloudMetadataHost("metadata")).toBe(true)
+    expect(isCloudMetadataHost("instance-data")).toBe(true)
+    expect(isLocalNetworkHost("[localhost]")).toBe(true)
+    expect(isLocalNetworkHost("x[localhost]")).toBe(false)
+    expect(isLocalNetworkHost("[::1]")).toBe(true)
+  })
+  it("normalizes parsed URLs", () => {
+    expect(parseWebUrl("https://EXAMPLE.com/Path")).toEqual({
+      host: "example.com",
+      url: "https://example.com/Path",
+    })
+    expect(parseWebUrl("https://[::1]/")).toEqual({ host: "::1", url: "https://[::1]/" })
+    expect(parseWebUrl("https://user@example.com/")).toBeUndefined()
+    expect(parseWebUrl("https://:pw@example.com/")).toBeUndefined()
+  })
+  it("covers IPv4-mapped forms and malformed addresses", () => {
+    expect(mappedIPv4("::ffff:127.0.0.1")).toBe("127.0.0.1")
+    expect(mappedIPv4("::FFFF:192.168.1.1")).toBe("192.168.1.1")
+    expect(mappedIPv4("::ffff:7f00:1")).toBe("127.0.0.1")
+    expect(mappedIPv4("x::ffff:127.0.0.1")).toBeUndefined()
+    expect(mappedIPv4("::ffff:127.0.0.1x")).toBeUndefined()
+    expect(mappedIPv4("::ffff:127.0.0")).toBeUndefined()
+    expect(mappedIPv4("::ffff:abcd")).toBeUndefined()
+    expect(mappedIPv4("::ffff:zzzz:1")).toBeUndefined()
+    expect(mappedIPv4("::ffff:12345:1")).toBeUndefined()
+    expect(mappedIPv4("::ffff:1:")).toBeUndefined()
+    expect(mappedIPv4("not-an-ip")).toBeUndefined()
+    expect(isPrivateAddress("::ffff:8.8.8.8")).toBe(false)
+    expect(isPrivateAddress("::ffff:127.0.0.1")).toBe(true)
+    expect(isPrivateAddress("not-an-ip")).toBe(true)
+  })
+  it("matches hosts case-insensitively", () => {
+    expect(hostMatches("Docs.Example.COM", ["EXAMPLE.com"])).toBe(true)
+    expect(hostMatches("example.com", ["EXAMPLE.COM"])).toBe(true)
+  })
+  it("matches hosts and subdomains", () => {
+    expect(hostMatches("docs.example.com", ["example.com"])).toBe(true)
+    expect(hostMatches("example.com", ["example.com"])).toBe(true)
+    expect(hostMatches("evil-example.com", ["example.com"])).toBe(false)
+    expect(hostMatches("anything", ["*"])).toBe(true)
+    expect(hostMatches("x", undefined)).toBe(false)
+  })
 })

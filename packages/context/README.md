@@ -2,8 +2,8 @@
 
 # @epicy/context
 
-Measures, in long sessions, when trimming old tool results would usefully delay Pi's compaction.
-This release is **shadow mode only**: it decides and records, and never changes what the model sees.
+Predicts when trimming old tool results will usefully delay Pi's compaction, records what it would
+save, and — when enabled — masks those results in the model-visible context.
 
 ```sh
 pi install npm:@epicy/context
@@ -18,10 +18,18 @@ growth per turn, S = tokens old tool results could free):
 | U ≥ W − R                                             | left to Pi's compaction                         |
 | threshold more than ~3 turns away (H > min(3G, 0.2T)) | none                                            |
 | S < max(2G, 0.05T)                                    | insufficient                                    |
-| otherwise                                             | candidate (recorded, `harness.v1.mask` emitted) |
+| otherwise                                             | candidate (`shadow`: record only; `apply`: mask) |
 
-Each decision is stored as a session entry that is never sent to the model. `/hcontext` shows the
-last one with its numbers.
+- Token sizes use Pi's own `estimateTokens`, including images and the actual stub size; the gap to
+  reported usage is recorded as `estimatedError`. Per-model `compaction.modelOverrides` are read.
+- Rule-based protection: current turn, subagent reports, unresolved errors, recent test results,
+  the read that grounds an edit and the newest `keepRecentTokens` of output. Old reads, search
+  results, logs, web pages and duplicates are candidates (duplicates first).
+- `mode: "apply"` appends `context_edit` entries for the next request only; the raw session stays
+  untouched, tool-call/result pairing is kept, and at most `maxBatchesPerEpoch` batch is applied
+  until the next successful compaction. A failed compaction does not trigger a retry batch.
+- Each decision is stored as a session entry that is never sent to the model, and emitted as
+  `harness.v1.context` / `harness.v1.mask` for telemetry and meter. `/hcontext` shows the last one.
 
 ```json
 {
@@ -40,6 +48,7 @@ last one with its numbers.
 
 ## Limits
 
-`"apply"` mode (actually trimming) is a later release. Per-model compaction overrides are not read.
+`apply` is opt-in and replaces message content only (tool-result metadata stays in the raw session).
+Manual LLM summarization is left to Pi's standard compaction.
 
 MIT

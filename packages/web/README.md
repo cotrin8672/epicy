@@ -2,30 +2,46 @@
 
 # @epicy/web
 
-`web_fetch({ url })` for Pi: read one public web page safely. Web _search_ stays with whatever search
-tool or MCP server you already use — this package does not duplicate it.
+Web search and safe page reading for Pi: `web_search` (Exa), `web_fetch` and `web_find`, with
+reference ids and a session cache so the model reads only the part it needs.
 
 ```sh
 pi install npm:@epicy/web
 ```
 
-- HTTPS only; URLs with credentials are refused. At most 100 KB per page, 10 s per fetch.
-- Every resolved address must be public: loopback, private, link-local (incl. cloud metadata),
-  unique-local and IPv4-mapped forms of them are refused — on every redirect hop (max 5).
-- HTML is converted to Markdown ([turndown](https://github.com/mixmark-io/turndown)); text and JSON
-  are returned as they are; other content types are an error.
-- The result is framed as untrusted data and carries `requestedUrl`, `finalUrl`, `fetchedAt`, `truncated`.
-- Off by default, and only `~/.pi/agent/harness.json` can turn it on. Never replaces an existing `web_fetch` tool.
+- `web_search({ queries, domains?, recency?, limit?, responseLength? })` asks Exa (anonymous by
+  default, optional API key) and returns titles, URLs, snippets, dates and `searchN` refs.
+- `web_fetch({ url? | ref?, offset?, limit? })` fetches one public HTTPS page, extracts the article
+  (Readability, falling back to the whole page; code blocks and tables kept) and returns a slice
+  with a `viewN` ref and `viewN.linkM` link refs. Cached per session; repeated fetches are free.
+- `web_find({ ref, pattern, context? })` searches a cached page or result without another request.
+- Every redirect hop is validated and pinned to the already-checked IP (DNS rebinding), literal
+  private/loopback/link-local/cloud-metadata hosts are refused, and cookies or credentials are
+  never forwarded. Pages are framed as untrusted data in the tool result.
+- Limits: 2 MiB fetched, 10 s timeout, 5 redirects, 10 min search cache TTL, response length
+  `short` / `medium` / `long` (1k / 3k / 6k tokens). `/web clear` drops caches and refs.
+- Off by default. Only `~/.pi/agent/harness.json` can turn it on. Never replaces an existing
+  `web_search`, `web_fetch` or `web_find` tool.
 
 ```json
-{ "plugins": { "web": { "enabled": true } } }
+{ "plugins": { "web": { "enabled": true, "provider": "exa", "maxResults": 5 } } }
 ```
 
-`backend` and `maxResults` are reserved for a later search adapter and have no effect yet.
+## Commands
+
+`/web` or `/web status`, `/web enable`, `/web disable`, `/web login`, `/web logout`,
+`/web provider`, `/web clear`.
+
+Status shows provider, authentication (anonymous / API key / OAuth via Pi MCP), configured state,
+search/fetch availability, cache entries and `Rate limit: Unknown` when it cannot be read.
+`/web login` stores an Exa API key in Pi's `auth.json` (never `harness.json`), or registers Exa as
+an MCP server and points to `/mcp` for OAuth. When Pi's MCP support is loaded, the Exa tool is
+preferred through `ctx.executeTool()`; otherwise the same MCP endpoint is called directly with the
+same public-address checks.
 
 ## Limits
 
-The address check happens right before each request; a host that changes its DNS answer in between
-(DNS rebinding) is not caught.
+Other search providers are not implemented yet (the search adapter is a small `SearchProvider`
+interface). PDF extraction is not supported.
 
 MIT

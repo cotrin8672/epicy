@@ -13,7 +13,13 @@ pi install npm:@epicy/telemetry
 - One JSONL file per session runtime in `~/.pi/agent/epicy/telemetry/<random id>.jsonl`.
 - Tool records: name, `direct` or `nested` (called by another tool), duration, `ok` / `error` /
   `blocked` / `aborted`. Usage records: input, output, cache read/write tokens (`null` when unknown).
-- Written in the background at the end of each turn; if the disk fails, the summary stays in memory.
+- Guard records: allow / ask / deny and direct / nested. Web records: op, latency, outcome, cache
+  hit, rate limit and byte sizes. Context records: decision, candidate, mask mode, saved tokens and
+  estimate error, plus compaction start/success/failure. Subagent records: role, requests, startup
+  and total time, outcome and tokens (kept separate from parent tokens to avoid double counting).
+- Written in the background at the end of each turn; if the disk fails, totals stay in memory.
+- Totals are updated incrementally; detailed in-memory history is a 1000-record ring buffer and the
+  complete history stays in the JSONL file.
 - Files older than `retentionDays` are deleted at session start.
 
 ## Commands
@@ -30,6 +36,6 @@ pi install npm:@epicy/telemetry
 ## Limits
 
 - Parallel tool times are summed, not merged.
-- Records stay in memory for the whole session (no cap yet).
+- Detail records older than the ring buffer are only on disk, not in `/hstats`.
 
 MIT

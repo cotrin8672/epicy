@@ -1,7 +1,22 @@
 import * as fc from "fast-check"
 import { describe, expect, it } from "vitest"
-import { buildChildArgs, CHILD_PROMPT, childStatus, parseChildOutput } from "../src/domain/child.ts"
-import { FORBIDDEN_TOOLS, resolvePersona } from "../src/domain/personas.ts"
+import {
+  DEFAULT_WEB_TOOLS,
+  FORBIDDEN_TOOLS,
+  isWebFetchTool,
+  isWebSearchTool,
+  resolvePersona,
+  webCapabilities,
+} from "../src/domain/personas.ts"
+import {
+  addTokens,
+  buildSystemPrompt,
+  childOutcome,
+  EMPTY_TOKENS,
+  extractAssistantText,
+  isThinkingLevel,
+  parseModelRef,
+} from "../src/domain/run.ts"
 
 const ALL = [
   "read",
@@ -14,19 +29,23 @@ const ALL = [
   "write",
   "edit",
   "spawn_subagent",
+  "web_search",
   "web_fetch",
+  "web_find",
 ]
-const enabled = {
-  personas: ["explorer", "reviewer", "web_searcher"],
-  webTools: ["web_search", "web_fetch"],
-}
+const enabled = { personas: ["explorer", "reviewer", "web_searcher"] }
 
-describe("resolvePersona (plan ch.11)", () => {
+describe("resolvePersona (plan 3.3: capability-based web persona)", () => {
   it.each([
     ["explorer", ["read", "grep", "bash"], ["read", "grep"]],
     ["explorer", ["read", "search"], ["read", "search"]],
     ["reviewer", ["read", "ls", "bash", "write"], ["read", "ls"]],
-    ["web_searcher", ["read", "web_search", "web_fetch"], ["web_search", "web_fetch"]],
+    [
+      "web_searcher",
+      ["read", "web_search", "web_fetch", "web_find"],
+      ["web_search", "web_fetch", "web_find"],
+    ],
+    ["web_searcher", ["web_search", "web_fetch"], ["web_search", "web_fetch"]],
   ])("%s with parent tools %o gets %o", (agent, parent, expected) => {
     expect(resolvePersona(agent, enabled, parent)).toMatchObject({ ok: true, tools: expected })
   })
@@ -34,15 +53,14 @@ describe("resolvePersona (plan ch.11)", () => {
   it.each([
     ["planner", enabled, ALL, "unknown persona"],
     ["explorer", { personas: ["reviewer"] }, ALL, "not listed in plugins.subagents.personas"],
-    ["web_searcher", { personas: ["web_searcher"] }, ALL, "set plugins.subagents.webTools"],
-    ["web_searcher", enabled, ["read", "web_fetch"], "no web_search"],
+    ["web_searcher", enabled, ["read", "web_fetch"], "web search tool"],
+    ["web_searcher", enabled, ["read", "web_search"], "page fetch tool"],
     [
       "web_searcher",
       { personas: ["web_searcher"], webTools: ["bash"] },
       ["bash"],
-      "tool is active",
+      "must not include local tools (bash)",
     ],
-    ["explorer", enabled, ["bash", "write"], "tool is active"],
     [
       "web_searcher",
       { personas: ["web_searcher"], webTools: ["read", "web_fetch"] },
@@ -55,11 +73,41 @@ describe("resolvePersona (plan ch.11)", () => {
       [...ALL, "apply_patch", "codemode"],
       "must not include local tools (apply_patch, codemode)",
     ],
+    [
+      "web_searcher",
+      { personas: ["web_searcher"], webTools: [] },
+      ALL,
+      "set plugins.subagents.webTools",
+    ],
+    ["explorer", enabled, ["bash", "write"], "tool is active"],
   ])("%s is refused (%o)", (agent, config, parent, reason) => {
     expect(resolvePersona(agent, config, parent)).toEqual({
       ok: false,
       reason: expect.stringContaining(reason),
     })
+  })
+
+  it("uses the default web tool list when webTools is omitted", () => {
+    const parent = ["read", ...DEFAULT_WEB_TOOLS]
+    expect(resolvePersona("web_searcher", { personas: ["web_searcher"] }, parent)).toMatchObject({
+      ok: true,
+      tools: DEFAULT_WEB_TOOLS,
+    })
+  })
+
+  it("recognizes web capabilities by function, not by count", () => {
+    expect(webCapabilities(["read", "search", "web_search"])).toEqual({
+      search: ["web_search"],
+      fetch: [],
+    })
+    expect(webCapabilities(["mcp__exa__web_search_exa", "mcp__exa__crawling_exa"])).toEqual({
+      search: ["mcp__exa__web_search_exa"],
+      fetch: ["mcp__exa__crawling_exa"],
+    })
+    expect(isWebSearchTool("search")).toBe(false)
+    expect(isWebSearchTool("read")).toBe(false)
+    expect(isWebFetchTool("web_find")).toBe(true)
+    expect(isWebFetchTool("read")).toBe(false)
   })
 
   it("only ever narrows the parent's tools and never grants a forbidden one", async () => {
@@ -81,121 +129,85 @@ describe("resolvePersona (plan ch.11)", () => {
   })
 })
 
-describe("buildChildArgs", () => {
-  const base = {
-    entry: "/pi/cli.js",
-    tools: ["read", "grep"],
-    instructions: "Be an explorer.",
-  }
-  const head = [
-    "/pi/cli.js",
-    "--mode",
-    "json",
-    "-p",
-    "--no-session",
-    "--tools",
-    "read,grep",
-    "--append-system-prompt",
-    "Be an explorer.",
-  ]
-  const tail = ["--", CHILD_PROMPT]
+describe("run helpers", () => {
+  it("parses a model ref only for the current provider", () => {
+    expect(parseModelRef(undefined, "faux")).toBeUndefined()
+    expect(parseModelRef("faux/other", "faux")).toEqual({ provider: "faux", id: "other" })
+    expect(parseModelRef("other/model", "faux")).toContain("current provider")
+    expect(parseModelRef("faux/", "faux")).toContain("current provider")
+    expect(parseModelRef("noslash", "faux")).toContain("current provider")
+  })
+
+  it("extracts text blocks only and ignores thinking / tool calls", () => {
+    expect(
+      extractAssistantText([
+        { type: "thinking", thinking: "hm" },
+        { type: "text", text: "a" },
+        { type: "toolCall", name: "read", arguments: {} },
+        { type: "text", text: "b" },
+      ]),
+    ).toBe("ab")
+    expect(extractAssistantText("not an array")).toBe("")
+  })
+
+  it("adds usage while keeping unknown sums null", () => {
+    expect(addTokens(EMPTY_TOKENS, undefined)).toEqual(EMPTY_TOKENS)
+    expect(
+      addTokens(EMPTY_TOKENS, { input: 10, output: 5, cacheRead: null, cacheWrite: 2 }),
+    ).toEqual({ input: 10, output: 5, cacheRead: null, cacheWrite: 2 })
+    expect(
+      addTokens({ input: 10, output: 5, cacheRead: null, cacheWrite: 2 }, { input: 3, output: 1 }),
+    ).toEqual({ input: 13, output: 6, cacheRead: null, cacheWrite: 2 })
+  })
+
   it.each([
-    [{}, tail],
-    [{ model: "p/m" }, ["--model", "p/m", ...tail]],
-    [{ model: "p/m", thinking: "high" }, ["--model", "p/m:high", ...tail]],
-    [{ thinking: "low" }, ["--thinking", "low", ...tail]],
-    [{ noContextFiles: true }, ["--no-context-files", ...tail]],
-  ])("%o", (over, expected) => {
-    expect(buildChildArgs({ ...base, ...over })).toEqual([...head, ...expected])
+    [
+      { text: "ok", cancelled: false, limitHit: false, stopReason: "stop", error: false },
+      "completed",
+    ],
+    [
+      { text: "ok", cancelled: true, limitHit: false, stopReason: "stop", error: false },
+      "cancelled",
+    ],
+    [{ text: "", cancelled: false, limitHit: false, stopReason: "stop", error: false }, "failed"],
+    [
+      { text: "partial", cancelled: false, limitHit: true, stopReason: "stop", error: false },
+      "partial",
+    ],
+    [
+      { text: "cut", cancelled: false, limitHit: false, stopReason: "length", error: false },
+      "partial",
+    ],
+    [
+      { text: "oops", cancelled: false, limitHit: false, stopReason: "error", error: true },
+      "partial",
+    ],
+    [
+      { text: "oops", cancelled: false, limitHit: false, stopReason: "aborted", error: false },
+      "partial",
+    ],
+  ] as const)("%o => %s", (input, outcome) => {
+    expect(childOutcome(input)).toBe(outcome)
   })
-})
 
-// A `pi --mode json` stream as docs/json.md describes it: a tool-call turn, then the answer.
-const stream = [
-  '{"type":"session","version":3,"id":"s1","cwd":"/w"}',
-  '{"type":"message_end","message":{"role":"user","content":"explore"}}',
-  '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"look"}}',
-  '{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"looking"},{"type":"toolCall","id":"c1","name":"read","arguments":{}}],"stopReason":"toolUse"}}',
-  '{"type":"message_end","message":{"role":"assistant","content":[{"type":"thinking","thinking":"hm"},{"type":"text","text":"status: completed"}],"stopReason":"stop"}}',
-  '{"type":"agent_settled","aborted":false}',
-].join("\n")
+  it("validates thinking levels", () => {
+    expect(isThinkingLevel("high")).toBe(true)
+    expect(isThinkingLevel("off")).toBe(true)
+    expect(isThinkingLevel("turbo")).toBe(false)
+  })
 
-describe("parseChildOutput / childStatus", () => {
-  it("takes the last answer and counts the model requests", async () => {
-    expect(parseChildOutput(stream)).toEqual({
-      text: "status: completed",
-      requests: 2,
-      stopReason: "stop",
-      aborted: false,
-    })
-    expect(parseChildOutput(stream.replaceAll("\n", "\r\n")).requests).toBe(2)
-  })
-  it("ignores noise and empty output", async () => {
-    expect(parseChildOutput("{nope\nplain text\n")).toEqual({
-      text: "",
-      requests: 0,
-      stopReason: undefined,
-      aborted: false,
-    })
-  })
-  it.each([
-    [{ text: "ok", stopReason: "stop", aborted: false }, 0, false, "completed"],
-    [{ text: "ok", stopReason: "stop", aborted: false }, 2, false, "partial"],
-    [{ text: "ok", stopReason: "length", aborted: false }, 0, false, "partial"],
-    [{ text: "", stopReason: undefined, aborted: false }, 0, false, "failed"],
-    [{ text: "ok", stopReason: "stop", aborted: false }, 0, true, "cancelled"],
-    [{ text: "ok", stopReason: "stop", aborted: true }, 0, false, "cancelled"],
-  ] as const)("%o exit %i cancelled %s => %s", (output, exitCode, cancelled, expected) => {
-    expect(childStatus({ ...output, requests: 1 }, { exitCode, cancelled })).toBe(expected)
-  })
-})
-
-describe("parseChildOutput: only the records the parent relies on (docs/json.md)", () => {
-  it("counts one request per assistant message_end and reads aborted from agent_settled", () => {
-    const lines = [
-      '{"type":"message_update","message":{"role":"assistant","content":[{"type":"text","text":"draft"}]}}',
-      '{"type":"message_end"}',
-      '{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"status: completed"}],"stopReason":"stop"}}',
-      '{"type":"agent_settled","aborted":true}',
+  it("builds a system prompt with each AGENTS.md content once", () => {
+    const files = [
+      { path: "a/AGENTS.md", content: "rule one" },
+      { path: "b/AGENTS.md", content: "rule one" },
+      { path: "c/AGENTS.md", content: "rule two" },
+      { path: "d/AGENTS.md", content: "  " },
     ]
-    expect(parseChildOutput(lines.join("\n"))).toEqual({
-      text: "status: completed",
-      requests: 1,
-      stopReason: "stop",
-      aborted: true,
-    })
-  })
-  it("does not take aborted from a record that is not agent_settled", () => {
-    const line =
-      '{"type":"message_end","aborted":true,"message":{"role":"assistant","content":[{"type":"text","text":"ok"}],"stopReason":"stop"}}'
-    expect(parseChildOutput(line)).toMatchObject({ text: "ok", aborted: false })
-  })
-  it("ignores JSON lines that are not objects", () => {
-    expect(parseChildOutput('null\n42\n"x"\n')).toEqual({
-      text: "",
-      requests: 0,
-      stopReason: undefined,
-      aborted: false,
-    })
-  })
-  it("keeps only text blocks whose text is a string", () => {
-    const line =
-      '{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":42},{"type":"thinking","text":"internal"},null],"stopReason":"stop"}}'
-    expect(parseChildOutput(line).text).toBe("")
-  })
-  it("treats a non-string stopReason as unknown", () => {
-    expect(
-      parseChildOutput(
-        '{"type":"message_end","message":{"role":"assistant","content":[],"stopReason":null}}',
-      ).stopReason,
-    ).toBeUndefined()
-  })
-  it("treats a whitespace-only answer as no answer", () => {
-    expect(
-      childStatus(
-        { text: " \n", requests: 1, stopReason: "stop", aborted: false },
-        { exitCode: 0, cancelled: false },
-      ),
-    ).toBe("failed")
+    const prompt = buildSystemPrompt("persona", files, true)
+    expect(prompt).toBe(
+      "persona\n\n# Project instructions (a/AGENTS.md)\nrule one\n\n# Project instructions (c/AGENTS.md)\nrule two",
+    )
+    expect(buildSystemPrompt("persona", files, false)).toBe("persona")
+    expect(buildSystemPrompt("persona", [], true)).toBe("persona")
   })
 })

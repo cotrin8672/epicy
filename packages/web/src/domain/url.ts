@@ -1,4 +1,4 @@
-import { BlockList, isIPv4, isIPv6 } from "node:net"
+import { BlockList, isIP, isIPv4, isIPv6 } from "node:net"
 
 /** Only public HTTPS reads are allowed: no other scheme, and no credentials in the URL. */
 export function parseAllowedUrl(raw: string): URL {
@@ -49,7 +49,7 @@ export function isBlockedAddress(address: string): boolean {
 
 // shortcut: only the two textual IPv4-mapped forms (::ffff:a.b.c.d and ::ffff:hhhh:hhhh) are
 // recognised; add full IPv6 expansion if a resolver ever returns the expanded form.
-function mappedIPv4(address: string): string | undefined {
+export function mappedIPv4(address: string): string | undefined {
   const dotted = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(address)
   if (dotted?.[1]) return dotted[1]
   const hex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(address)
@@ -57,4 +57,22 @@ function mappedIPv4(address: string): string | undefined {
   const high = Number.parseInt(hex[1], 16)
   const low = Number.parseInt(hex[2], 16)
   return [high >> 8, high & 0xff, low >> 8, low & 0xff].join(".")
+}
+
+const BLOCKED_HOSTNAMES = new Set([
+  "localhost",
+  "metadata.google.internal",
+  "metadata",
+  "instance-data",
+])
+const BLOCKED_SUFFIXES = [".localhost", ".local", ".internal", ".home.arpa"]
+
+/** Hostnames and IP literals that must never be requested, before DNS resolution. */
+export function isBlockedHostname(host: string): boolean {
+  const lower = host.toLowerCase().replace(/^\[(.*)\]$/, "$1")
+  return (
+    BLOCKED_HOSTNAMES.has(lower) ||
+    BLOCKED_SUFFIXES.some((suffix) => lower.endsWith(suffix)) ||
+    (isIP(lower) !== 0 && isBlockedAddress(lower))
+  )
 }

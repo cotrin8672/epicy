@@ -6,12 +6,17 @@ Lets the model see how much room it has left. After every turn that continues wi
 one hidden line is added for the next model request:
 
 ```text
-[ctx ~54k/128k | turn 23 | elapsed 8m12s | jobs 2]
+Context 42% · 8m12s · 23 turns
+Context 42% · 8m12s · 23 turns · Agents 2/2
+Context 86% · ~3 turns remaining
 ```
 
-- `turn` and `elapsed` count from the start of the current request.
-- Unknown values are left out, never guessed. `jobs` appears only when `@epicy/shell` reports it.
-- It never starts an extra model request.
+- `turns` and `elapsed` count from the start of the current request.
+- `Agents` appears only while `@epicy/subagents` reports running/queued children; `Jobs` only when
+  `@epicy/shell` reports background jobs.
+- Near Pi's compaction threshold the meter switches to the estimated remaining turns.
+- Unknown values are left out, never guessed. The system prompt is never changed for the display,
+  and it never starts an extra model request.
 
 ```sh
 pi install npm:@epicy/meter

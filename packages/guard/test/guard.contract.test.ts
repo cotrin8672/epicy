@@ -93,3 +93,27 @@ it("restricted: `@.env` is treated as .env (Pi strips the @)", async () => {
   expect(toolResults()).toMatchObject([{ toolName: "read", isError: true }])
   expect(JSON.stringify(h.contexts[1])).not.toContain("TOKEN=1")
 })
+
+it("/hguard shows the effective settings without a model request", async () => {
+  h = await createPiHarness({
+    extensions: [guard],
+    files: {
+      "harness.json": JSON.stringify({
+        plugins: {
+          guard: {
+            enabled: true,
+            mode: "trusted",
+            nonInteractive: "denyOnAsk",
+            roots: ["extra"],
+            allowTools: ["mcp__x"],
+            web: { searchHosts: ["exa"], fetchHosts: ["example.com"] },
+          },
+        },
+      }),
+    },
+    responses: [fauxAssistantMessage("done")],
+  })
+  await h.session.prompt("/hguard")
+  expect(h.faux.state.callCount).toBe(0)
+  expect(h.errors).toEqual([])
+})

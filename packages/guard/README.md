@@ -2,23 +2,30 @@
 
 # @epicy/guard
 
-Checks every tool call before it runs — including calls made by other tools (Code Mode) — and
-allows, asks or denies it.
+Checks every tool call before it runs — including calls made by other tools (Code Mode, subagents,
+extensions) — and allows, asks or denies it by capability.
 
 ```sh
 pi install npm:@epicy/guard
 ```
 
-| Call                                                    | trusted                                   | restricted |
-| ------------------------------------------------------- | ----------------------------------------- | ---------- |
-| `read`, `grep`, `find`, `ls`, `search` inside the roots | allow                                     | allow      |
-| `write`, `edit`, `apply_patch` inside the roots         | allow                                     | allow      |
-| any of them outside the roots                           | ask                                       | deny       |
-| `.env*`, `.ssh/`, `.git/`, `*.pem`, `*.key`, `id_rsa*`  | ask                                       | deny       |
-| `bash` / `powershell`                                   | ask only for clearly destructive commands | deny       |
-| tools declaring `readOnlyHint`, tools in `allowTools`   | allow                                     | allow      |
-| any other tool                                          | ask                                       | deny       |
+| Capability | Tools | trusted | restricted |
+| ---------- | ----- | ------- | ---------- |
+| `filesystem.read` | `read`, `grep`, `find`, `ls`, `search` | allow inside roots | allow inside roots |
+| `filesystem.write` | `write`, `edit`, `apply_patch` | allow inside roots | allow inside roots |
+| `shell.execute` | `bash`, `powershell` | allow, ask if destructive | deny |
+| `network.search` | `web_search`, approved Exa MCP search | allow | only configured `web.searchHosts` |
+| `network.fetch` | `web_fetch`, `web_find`, MCP fetch/crawl | allow public HTTPS | only configured `web.fetchHosts` |
+| `agent.spawn` | `spawn_subagent` | allow (never nested) | allow (never nested) |
+| unknown | any other tool | ask | deny |
 
+- `.env*`, `.ssh/`, `.git/`, `*.pem`, `*.key`, `id_rsa*` are sensitive: ask in trusted, deny in
+  restricted. Paths outside the roots ask/deny the same way.
+- `readOnlyHint` is unverified auxiliary metadata: it never allows an unknown tool. Use
+  `allowTools` to register a specific tool.
+- `network.fetch` denies local network, local hostnames and cloud metadata in both modes; only
+  public HTTPS URLs without credentials pass. DNS results are checked again by `@epicy/web` before
+  each connection.
 - Settings are read from `~/.pi/agent/harness.json` only: a project file can never relax the guard.
 - An invalid `plugins.guard` section denies every tool call instead of turning the guard off.
 - Paths are resolved through symlinks/junctions; comparison ignores case on Windows. A path that
@@ -34,7 +41,8 @@ pi install npm:@epicy/guard
       "mode": "trusted",
       "nonInteractive": "denyOnAsk",
       "roots": [],
-      "allowTools": []
+      "allowTools": [],
+      "web": { "searchHosts": [], "fetchHosts": [] }
     }
   }
 }
@@ -43,6 +51,8 @@ pi install npm:@epicy/guard
 ## Limits
 
 Guard protects Pi's tool path. It cannot see what a shell command, an MCP server or another
-extension does on its own, so `restricted` is not a sandbox.
+extension does on its own, so `restricted` is not a sandbox. A subagent's tools are the
+intersection of the parent's active tools, the persona allowlist and these rules, and every child
+call is re-checked with its real path or URL.
 
 MIT

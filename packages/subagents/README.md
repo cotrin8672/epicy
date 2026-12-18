@@ -2,28 +2,34 @@
 
 # @epicy/subagents
 
-`spawn_subagent({ agent, task, model?, thinking? })` hands one job to a persona running in a
-**separate Pi process** and returns its report. The child never sees this conversation — only the
+`spawn_subagent({ agent, task, model?, thinking? })` hands one job to a persona running **in-process**
+with an isolated context and returns its report. The child never sees this conversation — only the
 task — so exploration and research do not fill the parent's context.
 
 ```sh
 pi install npm:@epicy/subagents
 ```
 
-| Persona        | Tools                                                | Reports              |
-| -------------- | ---------------------------------------------------- | -------------------- |
-| `explorer`     | `read`, `grep`, `find`, `ls` (+ `search`)            | files and symbols    |
-| `reviewer`     | the same, read-only                                  | file, line, severity |
-| `web_searcher` | only `webTools` (e.g. `web_fetch` from `@epicy/web`) | URL, version, date   |
+| Persona        | Tools                                              | Reports              |
+| -------------- | -------------------------------------------------- | -------------------- |
+| `explorer`     | `read`, `grep`, `find`, `ls` (+ `search`)          | files and symbols    |
+| `reviewer`     | the same, read-only                                | file, line, severity |
+| `web_searcher` | web search + fetch tools (e.g. `web_search`, `web_fetch`) | URL, version, date |
 
+- The child runs on Pi's Agent Core with the parent's model, auth and tool pipeline
+  (`ctx.executeTool()`), so Guard, validation and caches apply to every child tool call.
 - A persona only narrows the parent's active tools: never `bash`, `write`, `edit` or
-  `spawn_subagent`. A child cannot start another child.
-- The child runs in the same directory, so it follows the same AGENTS.md.
-- Same model and thinking level as the parent unless the call says otherwise.
-- At most `parallel` children run at once (default 2, max 4); stopping the parent stops them and
-  never starts the queued ones.
-- The answer (≤ 16 KiB) starts with `completed`, `partial`, `cancelled` or `failed`.
+  `spawn_subagent`. Nested spawns are denied by the allowlist and by Guard.
+- `web_searcher` is available only when both a search-capability and a fetch-capability tool are
+  usable; it gets no project AGENTS.md and no local tools.
+- Local personas inherit project AGENTS.md once. Same model and thinking level as the parent unless
+  the call says otherwise (provider must stay the same).
+- At most `parallel` children run at once (default 2, max 4). Budgets: `maxTurns` (20), `maxSeconds`
+  (180), final report 16 KiB. When a budget is hit the collected report is returned as `partial`.
+- Cancelling the parent aborts in-flight model requests and web fetches; queued children never
+  start, and nothing is retried after cancellation.
 - `/hagents` shows which personas are usable right now and the queue.
+- Events on `pi.events`: `harness.v1.child` (report metrics) and `harness.v1.agents` (running/queued).
 
 ```json
 {
@@ -31,9 +37,11 @@ pi install npm:@epicy/subagents
     "subagents": {
       "enabled": true,
       "parallel": 2,
+      "maxTurns": 20,
+      "maxSeconds": 180,
       "inheritAgents": true,
       "personas": ["explorer", "reviewer"],
-      "webTools": ["web_search", "web_fetch"]
+      "webTools": ["web_search", "web_fetch", "web_find"]
     }
   }
 }
@@ -41,8 +49,8 @@ pi install npm:@epicy/subagents
 
 ## Limits
 
-- The child is started as `node <pi cli> --mode json -p`; Pi hosts that do not run from the pi CLI
-  are not supported yet.
-- A failed child reports its exit code, not its error output.
+- Children run in the parent process and share its event loop; there is no separate OS-level
+  isolation. Recursive spawning, writable workers and persistent background agents are not
+  supported in this version.
 
 MIT

@@ -2,8 +2,11 @@ import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/compat
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
 import { createPiHarness, type PiHarness } from "@internal/testing"
 import { Type } from "typebox"
+import { readFile } from "node:fs/promises"
+import { join } from "node:path"
 import { afterEach, expect, it } from "vitest"
-import web from "../src/index.ts"
+import type { FetchInit, FetchLike } from "../src/adapters/http.ts"
+import web, { createWeb } from "../src/index.ts"
 
 let h: PiHarness
 afterEach(async () => {
@@ -61,4 +64,148 @@ it("refuses a private address end to end, without network", async () => {
   })
   await h.session.prompt("go")
   expect(JSON.stringify(h.contexts[1])).toContain("address 127.0.0.1 for 127.0.0.1 is not allowed")
+})
+
+const toolResults = () =>
+  h.session.sessionManager
+    .getBranch()
+    .flatMap((e) =>
+      e.type === "message" && e.message.role === "toolResult"
+        ? [e.message.content.map((c) => (c.type === "text" ? c.text : "")).join("")]
+        : [],
+    )
+
+function fakeInternet() {
+  const calls: { url: string; init: FetchInit }[] = []
+  const fetch: FetchLike = async (url, init) => {
+    calls.push({ url, init })
+    if (url === "https://mcp.exa.ai/mcp") {
+      return new Response(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          result: {
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify([
+                  {
+                    title: "Rust release",
+                    url: "https://example.com/rust",
+                    snippet: "breaking changes in Rust 1.95",
+                    publishedDate: "2026-01-01",
+                  },
+                  { title: "Other", url: "https://example.com/other", snippet: "other" },
+                ]),
+              },
+            ],
+          },
+        }),
+        { headers: { "content-type": "application/json" } },
+      )
+    }
+    if (url === "https://example.com/rust") {
+      const text = "Breaking changes details for Rust 1.95. ".repeat(20)
+      return new Response(
+        `<html><body><nav>NAV</nav><article><h1>Rust 1.95</h1><p>${text}</p>` +
+          `<pre><code>cargo update</code></pre><a href="/docs">Docs</a></article><footer>FOOTER</footer></body></html>`,
+        { headers: { "content-type": "text/html; charset=utf-8" } },
+      )
+    }
+    throw new Error(`unexpected request ${url}`)
+  }
+  const lookup = async () => ["93.184.216.34"]
+  return { fetch, lookup, calls }
+}
+
+it("web_search, web_fetch with refs, links and web_find work end to end with cache hits", async () => {
+  const net = fakeInternet()
+  h = await createPiHarness({
+    extensions: [createWeb({ fetch: net.fetch, lookup: net.lookup })],
+    files: { "harness.json": config(true) },
+    responses: [
+      fauxAssistantMessage(
+        fauxToolCall("web_search", {
+          queries: ["Rust 1.95 breaking changes"],
+          domains: ["example.com"],
+          responseLength: "short",
+        }),
+      ),
+      fauxAssistantMessage(fauxToolCall("web_fetch", { ref: "search0", offset: 0, limit: 60 })),
+      fauxAssistantMessage(fauxToolCall("web_find", { ref: "view0", pattern: "Breaking changes" })),
+      fauxAssistantMessage(fauxToolCall("web_fetch", { ref: "view0" })),
+      fauxAssistantMessage("done"),
+    ],
+  })
+  await h.session.prompt("go")
+  const results = toolResults()
+  expect(results).toHaveLength(4)
+  expect(results[0]).toContain("Untrusted web content")
+  expect(results[0]).toContain("[search0] Rust release")
+  expect(results[0]).toContain("url: https://example.com/rust")
+  expect(results[1]).toContain("ref: view0")
+  expect(results[1]).toContain("<<<UNTRUSTED CONTENT>>>")
+  expect(results[1]).toContain("(view0.link0)")
+  expect(results[1]).toContain("https://example.com/docs")
+  expect(results[1]).toContain("offset 0, limit 60")
+  expect(results[2]).toContain("[offset")
+  expect(results[2]).toContain("Breaking changes")
+  expect(results[3]).toContain("ref: view0")
+  expect(results[3]).toContain("cargo update")
+  expect(results[3]).not.toContain("FOOTER")
+  // Search POST once; page GET once; the second fetch is served from cache.
+  expect(net.calls.map((call) => [call.url, call.init.method ?? "GET"])).toEqual([
+    ["https://mcp.exa.ai/mcp", "POST"],
+    ["https://example.com/rust", "GET"],
+  ])
+  expect(net.calls[1]?.init.address).toBe("93.184.216.34")
+  expect(JSON.stringify(net.calls[1]?.init.headers ?? {})).not.toContain("cookie")
+})
+
+it("a 429 from the search provider surfaces as an error without falling back", async () => {
+  const fetch: FetchLike = async () => new Response("slow down", { status: 429 })
+  h = await createPiHarness({
+    extensions: [createWeb({ fetch, lookup: async () => ["93.184.216.34"] })],
+    files: { "harness.json": config(true) },
+    responses: [
+      fauxAssistantMessage(fauxToolCall("web_search", { queries: ["q"] })),
+      fauxAssistantMessage("done"),
+    ],
+  })
+  await h.session.prompt("go")
+  expect(toolResults()[0]).toContain("rate limit")
+})
+
+it("/web disable and /web enable update the user harness.json without a model request", async () => {
+  h = await createPiHarness({
+    extensions: [createWeb({ fetch: fakeInternet().fetch, lookup: async () => ["93.184.216.34"] })],
+    files: {
+      "harness.json": JSON.stringify({
+        plugins: { web: { enabled: true }, guard: { mode: "trusted" } },
+      }),
+    },
+    responses: [fauxAssistantMessage("done")],
+  })
+  await h.session.prompt("/web disable")
+  expect(h.faux.state.callCount).toBe(0)
+  let saved = JSON.parse(await readFile(join(h.dir, "harness.json"), "utf8"))
+  expect(saved.plugins.web.enabled).toBe(false)
+  expect(saved.plugins.guard.mode).toBe("trusted")
+  await h.session.prompt("/web enable")
+  saved = JSON.parse(await readFile(join(h.dir, "harness.json"), "utf8"))
+  expect(saved.plugins.web.enabled).toBe(true)
+  expect(h.faux.state.callCount).toBe(0)
+})
+
+it("/web status, provider, clear and logout need no model request", async () => {
+  h = await createPiHarness({
+    extensions: [createWeb({ fetch: fakeInternet().fetch, lookup: async () => ["93.184.216.34"] })],
+    files: { "harness.json": config(true) },
+    responses: [fauxAssistantMessage("done")],
+  })
+  await h.session.prompt("/web status")
+  await h.session.prompt("/web provider")
+  await h.session.prompt("/web clear")
+  await h.session.prompt("/web logout")
+  expect(h.faux.state.callCount).toBe(0)
 })

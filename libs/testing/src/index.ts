@@ -24,6 +24,8 @@ export type HarnessOptions = {
   /** Files created in the temp working directory before the session starts. */
   files?: Record<string, string>
   settings?: Settings
+  /** Built-in extensions kept disabled; defaults to mcp, codemode and tool_search. */
+  disabledBuiltinExtensions?: string[]
 }
 
 /**
@@ -35,6 +37,7 @@ export async function createPiHarness({
   responses,
   files = {},
   settings,
+  disabledBuiltinExtensions = ["mcp", "codemode", "tool_search"],
 }: HarnessOptions) {
   const dir = await mkdtemp(join(tmpdir(), "epicy-"))
   const previousAgentDir = process.env.PI_CODING_AGENT_DIR
@@ -70,7 +73,7 @@ export async function createPiHarness({
     noPromptTemplates: true,
     noThemes: true,
     noContextFiles: true,
-    disabledBuiltinExtensions: ["mcp", "codemode", "tool_search"],
+    disabledBuiltinExtensions,
     extensionFactories: extensions,
   })
   await resourceLoader.reload()

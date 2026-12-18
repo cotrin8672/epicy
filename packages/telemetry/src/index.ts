@@ -7,7 +7,8 @@ import { type Events, sameScope, scopeFrom } from "@internal/contracts"
 import { type Static, Type } from "typebox"
 import { classifyOutcome } from "./domain/outcome.ts"
 import type { TelemetryRecord } from "./domain/records.ts"
-import { formatSummary, summarize } from "./domain/summary.ts"
+import { RingBuffer } from "./domain/ring.ts"
+import { addRecord, createSummary, formatSummary, type Summary } from "./domain/summary.ts"
 import {
   createJsonlQueue,
   type JsonlQueue,
@@ -23,6 +24,9 @@ const schema = Type.Object(
 type Config = Static<typeof schema>
 const defaults: Config = { enabled: true, retentionDays: 14 }
 
+/** Detailed in-memory history is a ring buffer; full history is on disk; totals stay incremental. */
+const DETAIL_RECORDS = 1000
+
 type PendingTool = { startedAt: number; ran: boolean }
 
 const tokenOrNull = (value: unknown): number | null =>
@@ -33,17 +37,20 @@ export default function telemetry(pi: ExtensionAPI) {
   let anonId = ""
   let file = ""
   let queue: JsonlQueue | undefined
-  let records: TelemetryRecord[] = []
+  let summary: Summary = createSummary()
+  const details = new RingBuffer<TelemetryRecord>(DETAIL_RECORDS)
   let turn = 0
-  let unsubscribe: (() => void) | undefined
+  let unsubscribes: (() => void)[] = []
   const pending = new Map<string, PendingTool>()
 
   const record = (entry: TelemetryRecord): void => {
-    records.push(entry)
+    addRecord(summary, entry)
+    details.push(entry)
     queue?.append(entry)
   }
 
   pi.on("session_start", (_event, ctx) => {
+    for (const unsubscribe of unsubscribes.splice(0)) unsubscribe()
     const { config, diagnostics } = loadConfig(ctx, "telemetry", schema, defaults)
     for (const message of diagnostics) ctx.ui.notify(message, "warning")
     enabled = config?.enabled === true
@@ -53,18 +60,97 @@ export default function telemetry(pi: ExtensionAPI) {
     const agentDir = getAgentDir()
     file = telemetryFile(agentDir, anonId)
     queue = createJsonlQueue(file)
-    records = []
+    summary = createSummary()
+    details.clear()
     turn = 0
     pending.clear()
     // Retention runs off the model path; failures leave the files alone.
     void pruneOldFiles(telemetryDir(agentDir), config.retentionDays, Date.now())
-    // Subagent requests reach us as events from pi-subagents (optional; nothing breaks without it).
+
     const scope = scopeFrom(ctx)
-    unsubscribe = pi.events.on("harness.v1.child", (data) => {
-      const child = data as Events["harness.v1.child"]
-      if (!sameScope(child, scope)) return
-      const { role, requests, elapsedMs, outcome } = child
-      record({ v: 1, kind: "child", anonId, turn, role, requests, elapsedMs, outcome })
+    const onEvent = <
+      K extends
+        | "harness.v1.child"
+        | "harness.v1.mask"
+        | "harness.v1.context"
+        | "harness.v1.guard"
+        | "harness.v1.web",
+    >(
+      name: K,
+      handler: (event: Events[K]) => void,
+    ) => {
+      unsubscribes.push(
+        pi.events.on(name, (data) => {
+          const event = data as Events[K]
+          if (!sameScope(event, scope)) return
+          handler(event)
+        }),
+      )
+    }
+
+    onEvent("harness.v1.child", (child) => {
+      record({
+        v: 1,
+        kind: "child",
+        anonId,
+        turn,
+        role: child.role,
+        requests: child.requests,
+        elapsedMs: child.elapsedMs,
+        outcome: child.outcome,
+        ...(child.startupMs !== undefined ? { startupMs: child.startupMs } : {}),
+        ...(child.tokens !== undefined ? { tokens: child.tokens } : {}),
+      })
+    })
+    onEvent("harness.v1.mask", (mask) => {
+      record({
+        v: 1,
+        kind: "mask",
+        anonId,
+        turn,
+        mode: mask.mode,
+        before: mask.before,
+        saved: mask.saved,
+        reason: mask.reason,
+      })
+    })
+    onEvent("harness.v1.context", (context) => {
+      record({
+        v: 1,
+        kind: "context",
+        anonId,
+        turn,
+        verdict: context.verdict,
+        mode: context.mode,
+        before: context.before,
+        reclaimable: context.reclaimable,
+        estimatedError: tokenOrNull(context.estimatedError),
+      })
+    })
+    onEvent("harness.v1.guard", (guard) => {
+      record({
+        v: 1,
+        kind: "guard",
+        anonId,
+        turn,
+        tool: guard.tool,
+        verdict: guard.verdict,
+        origin: guard.origin,
+      })
+    })
+    onEvent("harness.v1.web", (web) => {
+      record({
+        v: 1,
+        kind: "web",
+        anonId,
+        turn,
+        op: web.op,
+        outcome: web.outcome,
+        durationMs: web.durationMs,
+        cacheHit: web.cacheHit,
+        fetchedBytes: tokenOrNull(web.fetchedBytes),
+        returnedBytes: web.returnedBytes,
+      })
     })
   })
 
@@ -119,12 +205,22 @@ export default function telemetry(pi: ExtensionAPI) {
     })
   })
 
+  pi.on("session_before_compact", () => {
+    if (enabled) record({ v: 1, kind: "compaction", anonId, turn, event: "start" })
+  })
+  pi.on("session_compact", () => {
+    if (enabled) record({ v: 1, kind: "compaction", anonId, turn, event: "success" })
+  })
+  pi.on("session_compact_failed", () => {
+    if (enabled) record({ v: 1, kind: "compaction", anonId, turn, event: "failed" })
+  })
+
   pi.on("turn_end", () => {
     void queue?.flush()
   })
 
   pi.on("session_shutdown", async () => {
-    unsubscribe?.()
+    for (const unsubscribe of unsubscribes.splice(0)) unsubscribe()
     await queue?.flush()
     queue = undefined
   })
@@ -140,13 +236,16 @@ export default function telemetry(pi: ExtensionAPI) {
         // Flush first so a buffered batch cannot recreate the file after it is deleted.
         await queue?.flush()
         await rm(file, { force: true }).catch(() => undefined)
-        records = []
+        summary = createSummary()
+        details.clear()
         ctx.ui.notify("pi-telemetry: deleted this session's records", "info")
         return
       }
       const dropped = queue?.dropped() ?? 0
       const note = dropped > 0 ? `\n(${dropped} records could not be written to disk)` : ""
-      ctx.ui.notify(formatSummary(summarize(records)) + note, "info")
+      const detailNote =
+        details.length === DETAIL_RECORDS ? "\n(detail history is a ring buffer)" : ""
+      ctx.ui.notify(formatSummary(summary) + note + detailNote, "info")
     },
   })
 }

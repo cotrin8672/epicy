@@ -1,7 +1,7 @@
 {
   "name": "@epicy/subagents",
   "version": "0.1.1",
-  "description": "spawn_subagent for Pi: read-only explorer, reviewer and web_searcher personas in a separate Pi process",
+  "description": "spawn_subagent for Pi: in-process read-only explorer, reviewer and web_searcher personas",
   "keywords": [
     "pi-package"
   ],
@@ -33,6 +33,7 @@
     "@internal/testing": "workspace:*"
   },
   "peerDependencies": {
+    "@earendil-works/pi-agent-core": "*",
     "@earendil-works/pi-coding-agent": "*",
     "typebox": "*"
   },

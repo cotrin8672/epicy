@@ -1,6 +1,11 @@
 import * as fc from "fast-check"
 import { describe, expect, it } from "vitest"
-import { growthP75, reclaimableTokens } from "../src/domain/budget.ts"
+import {
+  growthP75,
+  planMasks,
+  reclaimableTokens,
+  type ToolResultSample,
+} from "../src/domain/budget.ts"
 import { type DecisionInput, decide } from "../src/domain/decide.ts"
 
 // The worked example of plan ch.09: W=131072, R=16384 (T=114688), G=4096.
@@ -110,16 +115,16 @@ describe("reclaimableTokens", () => {
   it("protects the current turn and the newest keepRecentTokens", async () => {
     // tokens: 1000 (age 0), 10000, 20000, 10000. The current turn (age 0) is kept; then 10000 + 20000
     // fill the 20000-token window; only the last 10000 is freed, minus a 32-token stub.
-    const samples = [
-      { chars: 4000, age: 0 },
-      { chars: 40_000, age: 1 },
-      { chars: 80_000, age: 2 },
-      { chars: 40_000, age: 3 },
+    const samples: ToolResultSample[] = [
+      { tokens: 1000, age: 0, stubTokens: 32 },
+      { tokens: 10_000, age: 1, stubTokens: 32 },
+      { tokens: 20_000, age: 2, stubTokens: 32 },
+      { tokens: 10_000, age: 3, stubTokens: 32 },
     ]
     expect(reclaimableTokens(samples, 20_000)).toBe(9968)
   })
   it("never counts a result whose stub costs more than it frees", async () => {
-    expect(reclaimableTokens([{ chars: 80, age: 5 }], 0)).toBe(0)
+    expect(reclaimableTokens([{ tokens: 20, age: 5, stubTokens: 32 }], 0)).toBe(0)
   })
 })
 
@@ -164,26 +169,54 @@ describe("growthP75 sorts its samples", () => {
 describe("reclaimableTokens: age order and the protected window", () => {
   it("protects by age, not by the order the samples arrive in", () => {
     // 40000 / 10000 / 15000 / 1000 tokens; current turn + newest 20000 protected => only age 3 freed.
-    const samples = [
-      { chars: 160_000, age: 3 },
-      { chars: 40_000, age: 1 },
-      { chars: 4000, age: 0 },
-      { chars: 60_000, age: 2 },
+    const samples: ToolResultSample[] = [
+      { tokens: 40_000, age: 3, stubTokens: 32 },
+      { tokens: 10_000, age: 1, stubTokens: 32 },
+      { tokens: 1000, age: 0, stubTokens: 32 },
+      { tokens: 15_000, age: 2, stubTokens: 32 },
     ]
     expect(reclaimableTokens(samples, 20_000)).toBe(39_968)
   })
   it("never trims the current turn, even with an empty protected window", () => {
-    expect(reclaimableTokens([{ chars: 4000, age: 0 }], 0)).toBe(0)
+    expect(reclaimableTokens([{ tokens: 1000, age: 0, stubTokens: 32 }], 0)).toBe(0)
   })
   it("trims once the protected window is exactly full", () => {
     expect(
       reclaimableTokens(
         [
-          { chars: 40_000, age: 0 },
-          { chars: 16_000, age: 1 },
+          { tokens: 10_000, age: 0, stubTokens: 32 },
+          { tokens: 4000, age: 1, stubTokens: 32 },
         ],
         10_000,
       ),
     ).toBe(3968)
+  })
+})
+
+describe("planMasks (apply mode)", () => {
+  it("skips protected results, subtracts the real stub size and orders duplicates first", () => {
+    const samples: ToolResultSample[] = [
+      {
+        id: "protected",
+        tokens: 10_000,
+        age: 2,
+        protected: true,
+        stubTokens: 30,
+        stubText: "p",
+      },
+      { id: "old", tokens: 5000, age: 3, stubTokens: 80, stubText: "old" },
+      {
+        id: "dup",
+        tokens: 8000,
+        age: 4,
+        duplicate: true,
+        stubTokens: 70,
+        stubText: "dup",
+      },
+      { id: "tiny", tokens: 50, age: 5, stubTokens: 80, stubText: "tiny" },
+    ]
+    const plan = planMasks(samples, 0)
+    expect(plan.saved).toBe(5000 - 80 + (8000 - 70))
+    expect(plan.targets.map((target) => target.id)).toEqual(["dup", "old"])
   })
 })

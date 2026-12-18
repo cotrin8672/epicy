@@ -53,3 +53,85 @@ it("shadow mode records a decision per turn but sends the model exactly the same
     }),
   ])
 })
+
+it("apply mode masks old tool results in the model context only, once per epoch", async () => {
+  const big = "line of text\n".repeat(4000)
+  const h = await createPiHarness({
+    extensions: [context],
+    settings: { compaction: { enabled: true, reserveTokens: 112_000, keepRecentTokens: 0 } },
+    files: {
+      "big.txt": big,
+      "big2.txt": big,
+      "harness.json": JSON.stringify({
+        plugins: {
+          context: {
+            enabled: true,
+            mode: "apply",
+            lookback: 8,
+            leadTurns: 3,
+            minSavedTurns: 2,
+            maxBatchesPerEpoch: 1,
+          },
+        },
+      }),
+    },
+    responses: [
+      fauxAssistantMessage(fauxToolCall("read", { path: "big.txt" }, { id: "r1" })),
+      fauxAssistantMessage(fauxToolCall("read", { path: "big2.txt" }, { id: "r2" })),
+      fauxAssistantMessage(fauxToolCall("ls", { path: "." }, { id: "l1" })),
+      fauxAssistantMessage("done"),
+    ],
+  })
+  harnesses.push(h)
+  await h.session.prompt("go")
+
+  const records = h.session.sessionManager
+    .getBranch()
+    .filter((e) => e.type === "custom" && e.customType === "harness.context.v1")
+    .map((e) =>
+      e.type === "custom"
+        ? (e.data as { verdict: string; saved: number; mode: string })
+        : undefined,
+    )
+  const applied = records.find((record) => record?.verdict === "candidate")
+  expect(applied).toMatchObject({ verdict: "candidate", mode: "apply" })
+  expect(applied?.saved).toBeGreaterThan(0)
+
+  // The raw session message is intact; only the model-visible projection is a stub.
+  const branch = h.session.sessionManager.getBranch()
+  const readEntry = branch.find(
+    (e) => e.type === "message" && e.message.role === "toolResult" && e.message.toolName === "read",
+  )
+  expect(readEntry?.type === "message" && JSON.stringify(readEntry.message)).toContain(
+    "line of text",
+  )
+
+  const projection = JSON.stringify(
+    h.session.sessionManager
+      .buildSessionProjection()
+      .messages.map((message) => ("content" in message ? message.content : undefined)),
+  )
+  expect(projection).toContain("[Earlier read result omitted.")
+  expect(projection).not.toContain("line of text")
+  const lastContext = h.contexts.at(-1) as { messages?: { content?: unknown }[] } | undefined
+  const lastRequest = JSON.stringify(lastContext?.messages?.map((message) => message.content))
+  expect(lastRequest).toContain("[Earlier read result omitted.")
+  expect(lastRequest).not.toContain("line of text")
+  // Only one context_edit was added in this epoch, and tool call/result pairing is intact.
+  const edits = branch.filter((e) => e.type === "context_edit")
+  expect(edits).toHaveLength(2)
+  expect(
+    edits.some(
+      (e) =>
+        e.type === "context_edit" &&
+        e.targetId === (readEntry?.type === "message" ? readEntry.id : "x"),
+    ),
+  ).toBe(true)
+})
+
+it("/hcontext shows the last decision and mode without a model request", async () => {
+  const h = await run([context])
+  await h.session.prompt("/hcontext")
+  expect(h.errors).toEqual([])
+  expect(records(h)).toHaveLength(2)
+})

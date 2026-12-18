@@ -13,7 +13,13 @@
     "guard": {
       "enabled": true,
       "mode": "trusted",
-      "nonInteractive": "denyOnAsk"
+      "nonInteractive": "denyOnAsk",
+      "web": {
+        "searchHosts": [
+          "exa"
+        ],
+        "fetchHosts": []
+      }
     },
     "shell": {
       "enabled": true,
@@ -42,7 +48,7 @@
     },
     "web": {
       "enabled": false,
-      "backend": "existing",
+      "provider": "exa",
       "maxResults": 5
     },
     "subagents": {
@@ -52,6 +58,13 @@
       "personas": [
         "explorer",
         "reviewer"
+      ],
+      "maxTurns": 20,
+      "maxSeconds": 180,
+      "webTools": [
+        "web_search",
+        "web_fetch",
+        "web_find"
       ]
     }
   },

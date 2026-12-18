@@ -1,7 +1,7 @@
 {
   "name": "@epicy/telemetry",
   "version": "0.1.1",
-  "description": "Anonymous local usage telemetry for Pi: tool time, outcomes and token totals per session",
+  "description": "Local anonymous telemetry for tools, tokens, guard, web, context and subagents",
   "keywords": [
     "pi-package"
   ],

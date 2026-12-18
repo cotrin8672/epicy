@@ -19,6 +19,7 @@ const REPORT = "Answer with: status (completed or partial), summary, evidence, o
 const READ_ONLY = ["read", "grep", "find", "ls", "search"]
 // Tools that reach local files or run code in other ways; never a web capability.
 const NOT_WEB = ["apply_patch", "codemode", "tool_search"]
+export const DEFAULT_WEB_TOOLS = ["web_search", "web_fetch", "web_find"]
 
 const PERSONAS: Record<string, { tools: readonly string[] | "web"; instructions: string }> = {
   explorer: {
@@ -30,14 +31,37 @@ const PERSONAS: Record<string, { tools: readonly string[] | "web"; instructions:
     instructions: `You are a reviewer subagent: judge the change and the files it touches on your own; never run project code or change a file. Evidence is a file, a line and a severity. ${REPORT}`,
   },
   web_searcher: {
-    tools: "web", // only plugins.subagents.webTools; never a local tool
+    tools: "web", // only web tools with both search and fetch capability; never a local tool
     instructions: `You are a web_searcher subagent: research the question with your web tools and note where sources disagree. Evidence is a URL, a version and a date. ${REPORT}`,
   },
+}
+
+/** A tool that searches the web (never the local `search` tool). */
+export function isWebSearchTool(name: string): boolean {
+  return name === "web_search" || (name.startsWith("mcp__") && /search/i.test(name))
+}
+
+/** A tool that fetches or reads a web page (web_fetch covers cached pages and page links). */
+export function isWebFetchTool(name: string): boolean {
+  return (
+    name === "web_fetch" ||
+    name === "web_find" ||
+    name === "web_click" ||
+    (name.startsWith("mcp__") && /(fetch|crawl|browse|get_page|read_url)/i.test(name))
+  )
+}
+
+export function webCapabilities(tools: readonly string[]): { search: string[]; fetch: string[] } {
+  return {
+    search: tools.filter(isWebSearchTool),
+    fetch: tools.filter(isWebFetchTool),
+  }
 }
 
 /**
  * The tools a persona may use in this session, or why it cannot run. The parent's active tools are
  * the ceiling: a persona only narrows them and never gets a shell, a write or spawn_subagent.
+ * web_searcher needs both a search capability and a page-fetch capability, not merely two tools.
  */
 export function resolvePersona(
   name: string,
@@ -49,30 +73,31 @@ export function resolvePersona(
   if (!config.personas.includes(name))
     return { ok: false, reason: `"${name}" is not listed in plugins.subagents.personas` }
 
-  // Plan ch.11: web research needs both a search tool and page fetch; the user names them in webTools.
-  const wanted = persona.tools === "web" ? (config.webTools ?? []) : persona.tools
-  if (wanted.length === 0)
-    return {
-      ok: false,
-      reason: "set plugins.subagents.webTools to a web search tool and web_fetch",
-    }
-  // A web persona never touches local files: local tools in webTools are a configuration error.
-  const local =
-    persona.tools === "web"
-      ? wanted.filter((tool) => READ_ONLY.includes(tool) || NOT_WEB.includes(tool))
-      : []
-  if (local.length > 0)
-    return { ok: false, reason: `webTools must not include local tools (${local.join(", ")})` }
+  if (persona.tools === "web") {
+    const wanted = config.webTools ?? DEFAULT_WEB_TOOLS
+    if (wanted.length === 0)
+      return { ok: false, reason: "set plugins.subagents.webTools to web search and fetch tools" }
+    const local = wanted.filter(
+      (tool) =>
+        READ_ONLY.includes(tool) || NOT_WEB.includes(tool) || FORBIDDEN_TOOLS.includes(tool),
+    )
+    if (local.length > 0)
+      return { ok: false, reason: `webTools must not include local tools (${local.join(", ")})` }
+    const available = [...new Set(wanted)].filter(
+      (tool) => parentTools.includes(tool) && !FORBIDDEN_TOOLS.includes(tool),
+    )
+    const capabilities = webCapabilities(available)
+    if (capabilities.search.length === 0)
+      return { ok: false, reason: "web_searcher requires a web search tool" }
+    if (capabilities.fetch.length === 0)
+      return { ok: false, reason: "web_searcher requires a page fetch tool" }
+    return { ok: true, tools: available, instructions: persona.instructions, web: true }
+  }
 
-  // A web_searcher needs every configured web tool; a half-capable one is not offered at all.
-  const missing =
-    persona.tools === "web" ? wanted.filter((tool) => !parentTools.includes(tool)) : []
-  if (missing.length > 0)
-    return { ok: false, reason: `the parent session has no ${missing.join(", ")}` }
-  const tools = [...new Set(wanted)].filter(
+  const tools = [...new Set(persona.tools)].filter(
     (tool) => parentTools.includes(tool) && !FORBIDDEN_TOOLS.includes(tool),
   )
   if (tools.length === 0)
     return { ok: false, reason: `no "${name}" tool is active in the parent session` }
-  return { ok: true, tools, instructions: persona.instructions, web: persona.tools === "web" }
+  return { ok: true, tools, instructions: persona.instructions, web: false }
 }

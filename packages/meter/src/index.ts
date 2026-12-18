@@ -2,7 +2,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { loadConfig } from "@internal/config"
 import { type Events, sameScope, type Scope, scopeFrom } from "@internal/contracts"
 import { type Static, Type } from "typebox"
-import { formatMeter, shouldAppend } from "./domain/meter.ts"
+import { formatMeter, growthP75, nearCompaction, shouldAppend } from "./domain/meter.ts"
 
 const CUSTOM_TYPE = "harness.meter.v1"
 const Delivery = Type.Union([Type.Literal("model"), Type.Literal("tui"), Type.Literal("off")])
@@ -18,32 +18,56 @@ export default function meter(pi: ExtensionAPI) {
   let delivery: Config["delivery"] = "off"
   let scope: Scope | undefined
   let jobs: Events["harness.v1.jobs"] | undefined
+  let agents: Events["harness.v1.agents"] | undefined
   let requestStartedAt = Date.now()
   let turn = 0
+  let previousTokens: number | null = null
+  let growth: number[] = []
   const appended = new Set<string>() // messageEntryIds that already got a meter
-  let unsubscribe: (() => void) | undefined
+  let unsubscribes: (() => void)[] = []
 
-  pi.on("session_shutdown", () => unsubscribe?.())
+  const resetGrowth = () => {
+    previousTokens = null
+    growth = []
+  }
+
+  pi.on("session_shutdown", () => {
+    for (const unsubscribe of unsubscribes.splice(0)) unsubscribe()
+  })
 
   pi.on("session_start", (_event, ctx) => {
-    unsubscribe = pi.events.on("harness.v1.jobs", (data) => {
-      const event = data as Events["harness.v1.jobs"]
-      if (!scope || !sameScope(event, scope)) return
-      if (jobs && event.seq <= jobs.seq) return // stale or duplicate
-      jobs = event
-    })
+    for (const unsubscribe of unsubscribes.splice(0)) unsubscribe()
+    unsubscribes = [
+      pi.events.on("harness.v1.jobs", (data) => {
+        const event = data as Events["harness.v1.jobs"]
+        if (!scope || !sameScope(event, scope)) return
+        if (jobs && event.seq <= jobs.seq) return // stale or duplicate
+        jobs = event
+      }),
+      pi.events.on("harness.v1.agents", (data) => {
+        const event = data as Events["harness.v1.agents"]
+        if (!scope || !sameScope(event, scope)) return
+        if (agents && event.seq <= agents.seq) return
+        agents = event
+      }),
+    ]
     const result = loadConfig(ctx, "meter", schema, defaults)
     for (const message of result.diagnostics) ctx.ui.notify(message, "warning")
     config = result.config
     delivery = config?.enabled ? config.delivery : "off"
     scope = scopeFrom(ctx)
     jobs = undefined
+    agents = undefined
     appended.clear()
+    resetGrowth()
     if (config?.showJobs) {
       const query: Events["harness.v1.jobs.query"] = { ...scopeFrom(ctx), requestId: scope.eventId }
       pi.events.emit("harness.v1.jobs.query", query)
     }
   })
+
+  pi.on("model_select", resetGrowth)
+  pi.on("session_tree", resetGrowth)
 
   pi.on("before_agent_start", () => {
     requestStartedAt = Date.now()
@@ -52,8 +76,13 @@ export default function meter(pi: ExtensionAPI) {
 
   pi.on("turn_end", (event, ctx) => {
     turn++
+    const usage = ctx.getContextUsage()
+    const used = usage?.tokens ?? null
+    if (used !== null && previousTokens !== null)
+      growth = [...growth, used - previousTokens].slice(-8)
+    previousTokens = used
     if (delivery === "off") return
-    const text = render(ctx)
+    const text = render(ctx, used, usage?.contextWindow)
     if (delivery === "tui") {
       ctx.ui.setStatus(CUSTOM_TYPE, text)
       return
@@ -85,14 +114,32 @@ export default function meter(pi: ExtensionAPI) {
     },
   })
 
-  function render(ctx: ExtensionContext): string {
-    const usage = ctx.getContextUsage()
+  function render(
+    ctx: ExtensionContext,
+    used: number | null,
+    contextWindow: number | undefined,
+  ): string {
+    const compaction = pi.getSettings().compaction
+    const window = contextWindow ?? ctx.model?.contextWindow
+    const turnsRemaining = nearCompaction({
+      usedTokens: used,
+      windowTokens: window,
+      reserveTokens: compaction?.reserveTokens ?? 16_384,
+      growth: growthP75(growth),
+      compactionEnabled: compaction?.enabled !== false,
+    })
+    const agentsInfo =
+      agents && (agents.running > 0 || agents.queued > 0)
+        ? { running: agents.running, max: agents.max }
+        : undefined
     return formatMeter({
-      tokens: usage?.tokens,
-      contextWindow: usage?.contextWindow,
+      tokens: used,
+      contextWindow: window,
       turn,
       elapsedMs: Date.now() - requestStartedAt,
       jobs: config?.showJobs ? jobs?.running : undefined,
+      agents: agentsInfo,
+      turnsRemaining,
     })
   }
 }

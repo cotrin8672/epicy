@@ -4,6 +4,14 @@ import type { ExtensionContext } from "@earendil-works/pi-coding-agent"
 /** Identifies which session state an event belongs to (plan ch.02). */
 export type Scope = { v: 1; session: string; branch: string; epoch: number; eventId: string }
 
+/** Token totals reported by a provider; null when the provider did not report a value. */
+export type EventTokens = {
+  input: number | null
+  output: number | null
+  cacheRead: number | null
+  cacheWrite: number | null
+}
+
 /** Optional cross-plugin events on pi.events. Receivers ignore events from another scope. */
 export type Events = {
   "harness.v1.jobs": Scope & { seq: number; running: number }
@@ -15,7 +23,35 @@ export type Events = {
     saved: number
     reason: string
   }
-  "harness.v1.child": Scope & { role: string; requests: number; elapsedMs: number; outcome: string }
+  "harness.v1.context": Scope & {
+    verdict: "none" | "delegate" | "insufficient" | "candidate"
+    mode: "shadow" | "apply"
+    before: number
+    reclaimable: number
+    estimatedError: number | null
+  }
+  "harness.v1.child": Scope & {
+    role: string
+    requests: number
+    elapsedMs: number
+    outcome: string
+    startupMs?: number
+    tokens?: EventTokens
+  }
+  "harness.v1.agents": Scope & { seq: number; running: number; queued: number; max: number }
+  "harness.v1.guard": Scope & {
+    tool: string
+    verdict: "allow" | "ask" | "deny"
+    origin: "direct" | "nested"
+  }
+  "harness.v1.web": Scope & {
+    op: "search" | "fetch" | "find"
+    outcome: "ok" | "error" | "rate_limited"
+    durationMs: number
+    cacheHit: boolean
+    fetchedBytes: number | null
+    returnedBytes: number
+  }
 }
 
 // shortcut: branch = session id, because /fork and /clone already start a new session.
