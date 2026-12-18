@@ -84,15 +84,27 @@ export type ViewRef = { kind: "view"; url: string }
 export type LinkRef = { kind: "link"; url: string }
 export type WebRef = SearchRef | ViewRef | LinkRef
 
-/** Session reference ids: search0, view0, view0.link0. */
+/** A short random tag, new for every store, so ids of an earlier store can never match. */
+export function newRefTag(): string {
+  return Math.random().toString(36).slice(2, 5).padEnd(3, "0")
+}
+
+/**
+ * Reference ids `<tag>:search0`, `<tag>:view0`, `<tag>:view0.link0`. The tag changes with every
+ * store (a new session run, /web clear), so an id still in an old conversation turn reports
+ * "unknown reference" instead of silently pointing at another page.
+ */
 export class RefStore {
   private readonly refs = new Map<string, WebRef>()
   private readonly maxRefs: number
+  private readonly linkCounts = new Map<string, number>()
   private searchCount = 0
   private viewCount = 0
+  readonly tag: string
 
-  constructor(options: { maxRefs?: number } = {}) {
+  constructor(options: { maxRefs?: number; tag?: string } = {}) {
     this.maxRefs = options.maxRefs ?? 1000
+    this.tag = options.tag ?? newRefTag()
   }
 
   private trim(): void {
@@ -103,44 +115,28 @@ export class RefStore {
     }
   }
 
-  addSearch(query: string, result: SearchRef["result"]): string {
-    const ref = `search${this.searchCount++}`
-    this.refs.set(ref, { kind: "search", query, result })
+  private add(ref: string, value: WebRef): string {
+    this.refs.set(ref, value)
     this.trim()
     return ref
+  }
+
+  addSearch(query: string, result: SearchRef["result"]): string {
+    return this.add(`${this.tag}:search${this.searchCount++}`, { kind: "search", query, result })
   }
 
   addView(url: string): string {
-    const ref = `view${this.viewCount++}`
-    this.refs.set(ref, { kind: "view", url })
-    this.trim()
-    return ref
+    return this.add(`${this.tag}:view${this.viewCount++}`, { kind: "view", url })
   }
 
   addLink(viewRef: string, url: string): string {
-    const match = /^view(\d+)$/.exec(viewRef)
-    const ref = `${viewRef}.link${match ? this.linkCount(viewRef) : 0}`
-    this.refs.set(ref, { kind: "link", url })
-    this.trim()
-    return ref
-  }
-
-  private readonly linkCounts = new Map<string, number>()
-  private linkCount(viewRef: string): number {
     const next = this.linkCounts.get(viewRef) ?? 0
     this.linkCounts.set(viewRef, next + 1)
-    return next
+    return this.add(`${viewRef}.link${next}`, { kind: "link", url })
   }
 
   get(ref: string): WebRef | undefined {
     return this.refs.get(ref)
-  }
-
-  clear(): void {
-    this.refs.clear()
-    this.linkCounts.clear()
-    this.searchCount = 0
-    this.viewCount = 0
   }
 
   get size(): number {

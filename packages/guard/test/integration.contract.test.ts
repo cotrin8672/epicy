@@ -85,7 +85,10 @@ it("Guard × Web: internal URLs are refused by the guard before any fetch", asyn
     throw new Error(`unexpected ${url}`)
   }
   const h = await harness({
-    extensions: [guard, createWeb({ fetch, lookup: async () => ["93.184.216.34"] })],
+    extensions: [
+      guard,
+      createWeb({ refTag: () => "t", fetch, lookup: async () => ["93.184.216.34"] }),
+    ],
     files: {
       ...pluginConfig(
         JSON.stringify({
@@ -171,7 +174,7 @@ function fakeWebInternet(options: { hangOnPage?: boolean; page?: string } = {}) 
 it("Web × Subagents: web_searcher searches, fetches and reports through the parent tools", async () => {
   const net = fakeWebInternet()
   const h = await harness({
-    extensions: [createWeb({ fetch: net.fetch, lookup: net.lookup }), subagents],
+    extensions: [createWeb({ refTag: () => "t", fetch: net.fetch, lookup: net.lookup }), subagents],
     files: {
       ...pluginConfig(
         JSON.stringify({
@@ -187,7 +190,7 @@ it("Web × Subagents: web_searcher searches, fetches and reports through the par
         fauxToolCall("spawn_subagent", { agent: "web_searcher", task: "research Rust" }),
       ),
       fauxAssistantMessage(fauxToolCall("web_search", { queries: ["Rust release"] })),
-      fauxAssistantMessage(fauxToolCall("web_fetch", { ref: "search0" })),
+      fauxAssistantMessage(fauxToolCall("web_fetch", { ref: "t:search0" })),
       fauxAssistantMessage(
         "status: completed; summary: Rust release found; evidence: https://example.com/rust",
       ),
@@ -210,7 +213,7 @@ it("Web × Subagents: web_searcher searches, fetches and reports through the par
 it("Web × Subagents: cancelling the parent aborts an in-flight fetch and child", async () => {
   const net = fakeWebInternet({ hangOnPage: true })
   const h = await harness({
-    extensions: [createWeb({ fetch: net.fetch, lookup: net.lookup }), subagents],
+    extensions: [createWeb({ refTag: () => "t", fetch: net.fetch, lookup: net.lookup }), subagents],
     files: {
       ...pluginConfig(
         JSON.stringify({
@@ -226,7 +229,7 @@ it("Web × Subagents: cancelling the parent aborts an in-flight fetch and child"
         fauxToolCall("spawn_subagent", { agent: "web_searcher", task: "research" }),
       ),
       fauxAssistantMessage(fauxToolCall("web_search", { queries: ["Rust release"] })),
-      fauxAssistantMessage(fauxToolCall("web_fetch", { ref: "search0" })),
+      fauxAssistantMessage(fauxToolCall("web_fetch", { ref: "t:search0" })),
       fauxAssistantMessage("done"),
     ],
   })
@@ -276,7 +279,11 @@ it("Web × Context × Guard: masked search results stay rereadable via refs whil
     throw new Error(`unexpected ${url}`)
   }
   const h = await harness({
-    extensions: [guard, context, createWeb({ fetch, lookup: async () => ["93.184.216.34"] })],
+    extensions: [
+      guard,
+      context,
+      createWeb({ refTag: () => "t", fetch, lookup: async () => ["93.184.216.34"] }),
+    ],
     settings: { compaction: { enabled: true, reserveTokens: 112_000, keepRecentTokens: 0 } },
     files: {
       ".env": "AfterMaskSecret=1",
@@ -305,7 +312,7 @@ it("Web × Context × Guard: masked search results stay rereadable via refs whil
         fauxToolCall("web_search", { queries: ["two"], responseLength: "long" }),
       ),
       fauxAssistantMessage(fauxToolCall("ls", { path: "." })),
-      fauxAssistantMessage(fauxToolCall("web_fetch", { ref: "search0" })),
+      fauxAssistantMessage(fauxToolCall("web_fetch", { ref: "t:search0" })),
       fauxAssistantMessage(fauxToolCall("read", { path: ".env" })),
       fauxAssistantMessage("done"),
     ],
@@ -556,7 +563,10 @@ it("Guard × Web: restricted mode allows configured hosts but denies metadata an
     })
   }
   const h = await harness({
-    extensions: [guard, createWeb({ fetch, lookup: async () => ["93.184.216.34"] })],
+    extensions: [
+      guard,
+      createWeb({ refTag: () => "t", fetch, lookup: async () => ["93.184.216.34"] }),
+    ],
     files: {
       ...pluginConfig(
         JSON.stringify({
@@ -591,6 +601,94 @@ it("Guard × Web: restricted mode allows configured hosts but denies metadata an
   })
   expect(allowed).toMatchObject({ isError: false, text: expect.stringContaining("allowed page") })
   expect(calls).toEqual(["https://example.com/page"])
+})
+
+it.each([
+  [
+    ["example.com"],
+    false,
+    "final: https://example.com/rust",
+    ["https://mcp.exa.ai/mcp", "https://example.com/rust"],
+  ],
+  [
+    ["docs.test"],
+    true,
+    "fetch host is not configured in restricted mode",
+    ["https://mcp.exa.ai/mcp"],
+  ],
+])(
+  "Guard × Web: restricted mode judges web_fetch({ref}) by the URL behind it (fetchHosts %o)",
+  async (fetchHosts, denied, text, requested) => {
+    const net = fakeWebInternet()
+    const h = await harness({
+      extensions: [guard, createWeb({ refTag: () => "t", fetch: net.fetch, lookup: net.lookup })],
+      files: {
+        ...pluginConfig(
+          JSON.stringify({
+            plugins: {
+              web: { enabled: true },
+              guard: {
+                enabled: true,
+                mode: "restricted",
+                nonInteractive: "denyOnAsk",
+                web: { searchHosts: ["exa"], fetchHosts },
+              },
+            },
+          }),
+        ),
+      },
+      responses: [
+        fauxAssistantMessage(fauxToolCall("web_search", { queries: ["Rust release"] })),
+        // A decoy url never decides: the ref is what web_fetch fetches.
+        fauxAssistantMessage(
+          fauxToolCall("web_fetch", { ref: "t:search0", url: "https://docs.test/" }),
+        ),
+        fauxAssistantMessage("done"),
+      ],
+    })
+    await h.session.prompt("go")
+    const [, fetched] = resultsFor(h)
+    expect(fetched).toMatchObject({ isError: denied, text: expect.stringContaining(text) })
+    expect(net.calls.map((call) => call.url)).toEqual(requested)
+  },
+)
+
+it("Guard × Web: a redirect to a host Guard does not allow is refused before any request", async () => {
+  const calls: string[] = []
+  const fetch: FetchLike = async (url) => {
+    calls.push(url)
+    if (url === "https://example.com/start") {
+      return new Response(null, { status: 302, headers: { location: "https://evil.test/" } })
+    }
+    return new Response("<p>should not reach</p>", { headers: { "content-type": "text/html" } })
+  }
+  const h = await harness({
+    extensions: [guard, createWeb({ fetch, lookup: async () => ["93.184.216.34"] })],
+    files: {
+      ...pluginConfig(
+        JSON.stringify({
+          plugins: {
+            web: { enabled: true },
+            guard: {
+              enabled: true,
+              mode: "restricted",
+              nonInteractive: "denyOnAsk",
+              web: { fetchHosts: ["example.com"] },
+            },
+          },
+        }),
+      ),
+    },
+    responses: [
+      fauxAssistantMessage(fauxToolCall("web_fetch", { url: "https://example.com/start" })),
+      fauxAssistantMessage("done"),
+    ],
+  })
+  await h.session.prompt("go")
+  expect(resultsFor(h)[0]?.text).toContain(
+    "redirect refused: pi-guard: fetch host is not configured in restricted mode",
+  )
+  expect(calls).toEqual(["https://example.com/start"])
 })
 
 it("Guard × Subagents: restricted Guard policy hides web_searcher unless search and fetch are allowed", async () => {

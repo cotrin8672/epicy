@@ -21,6 +21,10 @@ pi install npm:@epicy/guard
 
 - `.env*`, `.ssh/`, `.git/`, `*.pem`, `*.key`, `id_rsa*` are sensitive: ask in trusted, deny in
   restricted. Paths outside the roots ask/deny the same way.
+- `web_fetch({ ref })` is judged by the URL the ref points to (asked from `@epicy/web`), so a ref
+  to a listed host passes in restricted mode and any other ref is denied like that URL.
+- Other plugins never read `guard.json`: they ask Guard over `pi.events`
+  (`harness.v1.guard.check` for web redirects, `harness.v1.guard.usable` for subagent tools).
 - `readOnlyHint` is unverified auxiliary metadata: it never allows an unknown tool. Use
   `allowTools` to register a specific tool.
 - `network.fetch` denies local network, local hostnames and cloud metadata in both modes; only

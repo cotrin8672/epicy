@@ -1,21 +1,50 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
-import { getAgentDir, readStoredCredential } from "@earendil-works/pi-coding-agent"
+import { readFileSync } from "node:fs"
+import { getAgentDir } from "@earendil-works/pi-coding-agent"
 
 const PROVIDER = "exa"
 
-/** Exa API key from the environment or Pi's auth.json (`exa` api_key credential). */
-export function readExaApiKey(): string | undefined {
-  const env = process.env.EXA_API_KEY?.trim()
-  if (env) return env
-  const stored = readStoredCredential(PROVIDER)
-  return stored?.type === "api_key" && typeof stored.key === "string" && stored.key.length > 0
-    ? stored.key
-    : undefined
+/** EXA_API_KEY, when set and not blank. */
+export function envExaApiKey(): string | undefined {
+  return process.env.EXA_API_KEY?.trim() || undefined
 }
 
-export function hasStoredExaKey(): boolean {
-  return readExaApiKey() !== undefined
+/** The key stored in Pi's auth.json, whether there is none, or that the file cannot be read. */
+export function storedExaKey():
+  | { state: "present"; key: string }
+  | { state: "absent" }
+  | { state: "unreadable" } {
+  let raw: string
+  try {
+    raw = readFileSync(authPath(), "utf8")
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT"
+      ? { state: "absent" }
+      : { state: "unreadable" }
+  }
+  let data: unknown
+  try {
+    data = JSON.parse(raw.replace(/^\uFEFF/, ""))
+  } catch {
+    return { state: "unreadable" }
+  }
+  if (typeof data !== "object" || data === null || Array.isArray(data))
+    return { state: "unreadable" }
+  const entry = (data as Record<string, unknown>)[PROVIDER] as
+    | { type?: unknown; key?: unknown }
+    | undefined
+  return entry?.type === "api_key" && typeof entry.key === "string" && entry.key.length > 0
+    ? { state: "present", key: entry.key }
+    : { state: "absent" }
+}
+
+/** The key the next search uses: EXA_API_KEY first, then the stored one. */
+export function readExaApiKey(): string | undefined {
+  const env = envExaApiKey()
+  if (env) return env
+  const stored = storedExaKey()
+  return stored.state === "present" ? stored.key : undefined
 }
 
 function authPath(): string {

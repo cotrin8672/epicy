@@ -1,8 +1,8 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
 import { loadConfig } from "@internal/config"
-import { type Events, scopeFrom } from "@internal/contracts"
+import { ask, type Events, scopeFrom } from "@internal/contracts"
 import { type Static, Type } from "typebox"
-import { type Decision, decide } from "./domain/decide.ts"
+import { type Decision, decide, usableByChild } from "./domain/decide.ts"
 import { createNodePaths } from "./node-paths.ts"
 
 const schema = Type.Object(
@@ -32,12 +32,68 @@ export default function guard(pi: ExtensionAPI) {
   // "invalid" fails closed: a broken permission config must not silently turn the guard off (plan ch.02).
   let config: Config | "off" | "invalid" = "off"
 
+  let unsubscribe: (() => void)[] = []
+
   pi.on("session_start", (_event, ctx) => {
     // User-level only: a project's .pi/epicy/guard.json can never relax the guard.
     const loaded = loadConfig(ctx, "guard", schema, defaults, { userOnly: true })
     for (const message of loaded.diagnostics) ctx.ui.notify(message, "warning")
     config = !loaded.config ? "invalid" : loaded.config.enabled ? loaded.config : "off"
+
+    // Guard is the one place that decides. Other plugins ask it over pi.events instead of
+    // re-reading guard.json, so a rule cannot drift between packages.
+    for (const off of unsubscribe.splice(0)) off()
+    const session = ctx.sessionManager.getSessionId()
+    unsubscribe.push(
+      pi.events.on("harness.v1.guard.check", (data) => {
+        const query = data as Events["harness.v1.guard.check"]
+        if (query.session !== session || config === "off") return
+        query.reply(judge(query.tool, query.input, ctx.cwd, false, ctx))
+      }),
+      pi.events.on("harness.v1.guard.usable", (data) => {
+        const query = data as Events["harness.v1.guard.usable"]
+        if (query.session !== session || config === "off") return
+        if (config === "invalid") return query.reply([])
+        const { mode, allowTools = [], web = {} } = config
+        query.reply(query.tools.filter((tool) => usableByChild(tool, mode, allowTools, web)))
+      }),
+    )
   })
+  pi.on("session_shutdown", () => {
+    for (const off of unsubscribe.splice(0)) off()
+  })
+
+  function judge(
+    tool: string,
+    input: Record<string, unknown>,
+    cwd: string,
+    nested: boolean,
+    ctx: Parameters<typeof scopeFrom>[0],
+  ): Decision {
+    if (config === "off") return { verdict: "allow", reason: "guard is off" }
+    if (config === "invalid")
+      return { verdict: "deny", reason: "invalid epicy/guard.json configuration" }
+    try {
+      return decide({
+        tool,
+        input,
+        mode: config.mode,
+        cwd,
+        roots: [cwd, ...(config.roots ?? [])],
+        readOnlyHint:
+          pi.getAllTools().find((t) => t.name === tool)?.annotations?.readOnlyHint === true,
+        allowTools: config.allowTools ?? [],
+        nested,
+        web: config.web,
+        paths,
+        resolveRef: (refTool, ref) =>
+          ask(pi.events, "harness.v1.web.resolve", { ...scopeFrom(ctx), tool: refTool, ref })
+            ?.answer,
+      })
+    } catch {
+      return { verdict: "deny", reason: "path could not be resolved" }
+    }
+  }
 
   // `tool_call` also fires for calls made by other tools (parentToolCallId), so nested calls pass
   // the same gate and cannot widen what this session allows.
@@ -55,25 +111,13 @@ export default function guard(pi: ExtensionAPI) {
         reason: "pi-guard: invalid epicy/guard.json configuration, every tool call is denied",
       }
     }
-    let decision: Decision
-    try {
-      decision = decide({
-        tool: event.toolName,
-        input: event.input,
-        mode: config.mode,
-        cwd: ctx.cwd,
-        roots: [ctx.cwd, ...(config.roots ?? [])],
-        readOnlyHint:
-          pi.getAllTools().find((t) => t.name === event.toolName)?.annotations?.readOnlyHint ===
-          true,
-        allowTools: config.allowTools ?? [],
-        nested: event.parentToolCallId !== undefined,
-        web: config.web,
-        paths,
-      })
-    } catch {
-      decision = { verdict: "deny", reason: "path could not be resolved" }
-    }
+    const decision = judge(
+      event.toolName,
+      event.input as Record<string, unknown>,
+      ctx.cwd,
+      event.parentToolCallId !== undefined,
+      ctx,
+    )
     pi.events.emit("harness.v1.guard", {
       ...scopeFrom(ctx),
       tool: event.toolName,

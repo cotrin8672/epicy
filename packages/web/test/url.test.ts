@@ -1,7 +1,6 @@
 import * as fc from "fast-check"
 import { describe, expect, it } from "vitest"
 import {
-  hostMatches,
   isBlockedAddress,
   isBlockedHostname,
   mappedIPv4,
@@ -98,20 +97,6 @@ describe("isBlockedAddress properties", () => {
         },
       ),
     )
-  })
-})
-
-describe("hostMatches", () => {
-  it("matches exact hosts, subdomains, wildcard and ignores trailing dots/case", () => {
-    expect(hostMatches("example.com", ["example.com"])).toBe(true)
-    expect(hostMatches("docs.example.com", ["example.com"])).toBe(true)
-    expect(hostMatches("Docs.Example.COM", ["EXAMPLE.com"])).toBe(true)
-    expect(hostMatches("example.com.", ["example.com"])).toBe(true)
-    expect(hostMatches("evil-example.com", ["example.com"])).toBe(false)
-    expect(hostMatches("anything", ["*"])).toBe(true)
-    expect(hostMatches("anything", ["*."])).toBe(true)
-    expect(hostMatches("x", undefined)).toBe(false)
-    expect(hostMatches("x", [])).toBe(false)
   })
 })
 

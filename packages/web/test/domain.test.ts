@@ -5,7 +5,7 @@ import {
   RateLimitError,
 } from "../src/adapters/exa.ts"
 import type { FetchLike } from "../src/adapters/http.ts"
-import { BoundedTtlCache, RefStore } from "../src/domain/cache.ts"
+import { BoundedTtlCache, newRefTag, RefStore } from "../src/domain/cache.ts"
 import {
   classifyContentType,
   extractArticle,
@@ -245,21 +245,40 @@ describe("session cache and refs", () => {
     expect(zero.size).toBe(0)
   })
 
-  it("stores search, view and link references", () => {
-    const refs = new RefStore()
+  it("stores search, view and link references under the store's tag", () => {
+    const refs = new RefStore({ tag: "t" })
+    expect(refs.tag).toBe("t")
     expect(refs.addSearch("q", { title: "T", url: "https://e.test/", snippet: "S" })).toBe(
-      "search0",
+      "t:search0",
     )
-    expect(refs.addView("https://e.test/")).toBe("view0")
-    expect(refs.addLink("view0", "https://e.test/a")).toBe("view0.link0")
-    expect(refs.addLink("view0", "https://e.test/b")).toBe("view0.link1")
-    expect(refs.get("search0")).toMatchObject({ kind: "search" })
-    expect(refs.get("view0")).toEqual({ kind: "view", url: "https://e.test/" })
-    expect(refs.get("view0.link1")).toEqual({ kind: "link", url: "https://e.test/b" })
-    expect(refs.size).toBe(4)
-    refs.clear()
-    expect(refs.size).toBe(0)
+    expect(refs.addView("https://e.test/")).toBe("t:view0")
+    expect(refs.addLink("t:view0", "https://e.test/a")).toBe("t:view0.link0")
+    expect(refs.addLink("t:view0", "https://e.test/b")).toBe("t:view0.link1")
+    expect(refs.get("t:search0")).toMatchObject({ kind: "search" })
+    expect(refs.get("t:view0")).toEqual({ kind: "view", url: "https://e.test/" })
+    expect(refs.get("t:view0.link1")).toEqual({ kind: "link", url: "https://e.test/b" })
     expect(refs.get("search0")).toBeUndefined()
+    expect(refs.size).toBe(4)
+  })
+
+  it("gives each new store a fresh tag, so an old id never resolves in a new store", () => {
+    const old = new RefStore({ tag: "a" })
+    const id = old.addSearch("q", { title: "T", url: "https://old.test/", snippet: "" })
+    const fresh = new RefStore({ tag: "b" })
+    fresh.addSearch("q", { title: "T", url: "https://new.test/", snippet: "" })
+    expect(fresh.get(id)).toBeUndefined()
+    expect(new RefStore().tag).toMatch(/^[0-9a-z]{3}$/)
+    expect(newRefTag()).toMatch(/^[0-9a-z]{3}$/)
+  })
+
+  it("forgets the oldest ids beyond maxRefs", () => {
+    const refs = new RefStore({ tag: "t", maxRefs: 2 })
+    refs.addView("https://a.test/")
+    refs.addView("https://b.test/")
+    refs.addView("https://c.test/")
+    expect(refs.get("t:view0")).toBeUndefined()
+    expect(refs.get("t:view2")).toEqual({ kind: "view", url: "https://c.test/" })
+    expect(refs.size).toBe(2)
   })
 })
 
@@ -483,22 +502,16 @@ describe("mutation-hardening assertions", () => {
     noClock.set("a", "1")
     expect(noClock.get("a")).toBe("1")
 
-    const refs = new RefStore()
+    const refs = new RefStore({ tag: "t" })
     refs.addSearch("q1", { title: "T", url: "https://a.test/", snippet: "S" })
     expect(refs.addSearch("q2", { title: "T2", url: "https://b.test/", snippet: "S2" })).toBe(
-      "search1",
+      "t:search1",
     )
-    expect(refs.addView("https://a.test/")).toBe("view0")
-    expect(refs.addView("https://b.test/")).toBe("view1")
-    expect(refs.addLink("view10", "https://x.test/")).toBe("view10.link0")
-    expect(refs.addLink("view10", "https://y.test/")).toBe("view10.link1")
-    expect(refs.addLink("view0", "https://z.test/")).toBe("view0.link0")
-    expect(refs.addLink("xview0", "https://a.test/")).toBe("xview0.link0")
-    expect(refs.addLink("xview0", "https://b.test/")).toBe("xview0.link0")
-    refs.clear()
-    expect(refs.addLink("view0", "https://z.test/")).toBe("view0.link0")
-    expect(refs.addView("https://c.test/")).toBe("view0")
-    expect(refs.addSearch("q", { title: "T", url: "https://c.test/", snippet: "" })).toBe("search0")
+    expect(refs.addView("https://a.test/")).toBe("t:view0")
+    expect(refs.addView("https://b.test/")).toBe("t:view1")
+    expect(refs.addLink("t:view10", "https://x.test/")).toBe("t:view10.link0")
+    expect(refs.addLink("t:view10", "https://y.test/")).toBe("t:view10.link1")
+    expect(refs.addLink("t:view0", "https://z.test/")).toBe("t:view0.link0")
   })
 
   it("formats content types case-insensitively and trims markdown", () => {

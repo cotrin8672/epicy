@@ -4,7 +4,6 @@ import {
   DEFAULT_WEB_TOOLS,
   FORBIDDEN_TOOLS,
   BUILT_IN_PERSONAS,
-  guardAllowsTool,
   READ_ONLY,
   parsePersonaFile,
   type PersonaDef,
@@ -21,7 +20,8 @@ import {
   extractAssistantText,
   isThinkingLevel,
   MAX_ANSWER_BYTES,
-  modelAllowed,
+  matchesModel,
+  modelRefusal,
   parseModelRef,
 } from "../src/domain/run.ts"
 
@@ -136,33 +136,6 @@ describe("resolvePersona (plan 3.3: capability-based web persona)", () => {
     })
   })
 
-  it("filters persona tools through Guard's restricted policy", () => {
-    const trusted = { mode: "trusted" as const, allowTools: [], searchHosts: [], fetchHosts: [] }
-    expect(guardAllowsTool("web_search", trusted)).toBe(true)
-    const restricted = {
-      mode: "restricted" as const,
-      allowTools: [],
-      searchHosts: [],
-      fetchHosts: [],
-    }
-    expect(guardAllowsTool("read", restricted)).toBe(true)
-    expect(guardAllowsTool("web_find", restricted)).toBe(true)
-    expect(guardAllowsTool("web_search", restricted)).toBe(false)
-    expect(guardAllowsTool("web_fetch", restricted)).toBe(false)
-    expect(guardAllowsTool("web_search", { ...restricted, searchHosts: ["exa.ai"] })).toBe(true)
-    expect(
-      guardAllowsTool("mcp__exa__web_search_exa", { ...restricted, searchHosts: ["exa"] }),
-    ).toBe(true)
-    expect(guardAllowsTool("mcp__other__search", { ...restricted, searchHosts: ["*"] })).toBe(false)
-    expect(
-      guardAllowsTool("mcp__other__fetch", { ...restricted, fetchHosts: ["example.com"] }),
-    ).toBe(false)
-    expect(guardAllowsTool("web_fetch", { ...restricted, fetchHosts: ["example.com"] })).toBe(true)
-    expect(guardAllowsTool("web_fetch", { ...restricted, allowTools: ["web_fetch"] })).toBe(true)
-    expect(guardAllowsTool("read", { denyAll: true })).toBe(false)
-    expect(guardAllowsTool("read", undefined)).toBe(true)
-  })
-
   it("only ever narrows the parent's tools and never grants a forbidden one", async () => {
     const tools = fc.uniqueArray(fc.constantFrom(...ALL), { maxLength: 8 })
     await fc.assert(
@@ -195,14 +168,14 @@ describe("run helpers", () => {
     expect(parseModelRef("noslash")).toContain("provider/id")
   })
 
-  it("allows the parent's model always, otherwise anything unless scoped models restrict it", () => {
-    const parent = { provider: "a", id: "main" }
-    const other = { provider: "b", id: "x" }
-    expect(modelAllowed(other, [], parent)).toBe(true)
-    expect(modelAllowed(other, [{ provider: "a", id: "main" }], parent)).toBe(false)
-    expect(modelAllowed(other, [{ provider: "b", id: "x" }], parent)).toBe(true)
-    expect(modelAllowed(parent, [{ provider: "b", id: "x" }], parent)).toBe(true)
-    expect(modelAllowed(other, [{ provider: "b", id: "y" }], undefined)).toBe(false)
+  it("matches allowedModels entries by provider, provider/* and provider/id", () => {
+    const model = { provider: "openrouter", id: "vendor/m" }
+    expect(matchesModel(model, "openrouter")).toBe(true)
+    expect(matchesModel(model, "openrouter/*")).toBe(true)
+    expect(matchesModel(model, "openrouter/vendor/m")).toBe(true)
+    expect(matchesModel(model, "openrouter/vendor/other")).toBe(false)
+    expect(matchesModel(model, "anthropic")).toBe(false)
+    expect(matchesModel(model, "anthropic/*")).toBe(false)
   })
 
   it("extracts text blocks only and ignores thinking / tool calls", () => {
@@ -432,42 +405,6 @@ describe("fixed definitions", () => {
   })
 })
 
-describe("guardAllowsTool details", () => {
-  const restricted = (over: object = {}) => ({
-    mode: "restricted" as const,
-    allowTools: [] as string[],
-    searchHosts: [] as string[],
-    fetchHosts: [] as string[],
-    ...over,
-  })
-  it.each([
-    ["web_search", { searchHosts: ["*"] }, true],
-    ["web_search", { searchHosts: ["exa"] }, true],
-    ["web_search", { searchHosts: ["exa.ai"] }, true],
-    ["web_search", { searchHosts: ["MCP.EXA.AI."] }, true],
-    ["web_search", { searchHosts: ["web_search"] }, true],
-    ["web_search", { searchHosts: ["example.com"] }, false],
-    ["mcp__exa__web_search_exa", { searchHosts: ["exa"] }, true],
-    ["mcp__exa__web_search_exa", { searchHosts: ["mcp__exa__web_search_exa"] }, true],
-    ["xmcp__exa__search", { searchHosts: ["*"] }, false],
-    ["mcp__other__search", { searchHosts: ["*"] }, false],
-    ["web_fetch", { fetchHosts: ["example.com"] }, true],
-    ["web_fetch", { fetchHosts: [""] }, false],
-    ["web_fetch", { fetchHosts: [] }, false],
-    ["web_click", { fetchHosts: ["example.com"] }, true],
-    ["mcp__exa__crawling_exa", { fetchHosts: ["example.com"] }, true],
-    ["xmcp__exa__fetch", { fetchHosts: ["example.com"] }, false],
-    ["mcp__other__fetch", { fetchHosts: ["example.com"] }, false],
-    ["web_find", {}, true],
-    ["read", {}, true],
-    ["bash", {}, false],
-    ["unknown", {}, false],
-    ["unknown", { allowTools: ["unknown"] }, true],
-  ] as const)("%s with %o => %s", (tool, over, expected) => {
-    expect(guardAllowsTool(tool, restricted(over))).toBe(expected)
-  })
-})
-
 describe("parsePersonaFile details", () => {
   const parse = (raw: string) => parsePersonaFile("p", raw, "user")
   it("trims keys and values, strips quotes and keeps colons in values", () => {
@@ -511,25 +448,109 @@ describe("parsePersonaFile details", () => {
 })
 
 describe("run helpers details", () => {
-  it("does not treat a model of another provider with the same id as the parent's or scoped", () => {
-    const parent = { provider: "a", id: "m" }
-    expect(modelAllowed({ provider: "b", id: "m" }, [{ provider: "x", id: "y" }], parent)).toBe(
+  it.each([
+    // [case, model, policy, allowedModels, scoped, hasAuth, refused?]
+    ["parent's own model", { provider: "a", id: "main" }, "same-provider", [], [], false, false],
+    ["same provider", { provider: "a", id: "small" }, "same-provider", [], [], false, false],
+    [
+      "other provider, same-provider policy",
+      { provider: "b", id: "x" },
+      "same-provider",
+      [],
+      [],
+      true,
+      true,
+    ],
+    ["listed provider", { provider: "b", id: "x" }, "allowlist", ["b"], [], false, false],
+    ["listed provider/*", { provider: "b", id: "x" }, "allowlist", ["b/*"], [], false, false],
+    ["listed exact model", { provider: "b", id: "x" }, "allowlist", ["b/x"], [], false, false],
+    ["unlisted model", { provider: "b", id: "y" }, "allowlist", ["b/x"], [], true, true],
+    [
+      "any-authenticated with credentials",
+      { provider: "b", id: "x" },
+      "any-authenticated",
+      [],
+      [],
+      true,
       false,
+    ],
+    [
+      "any-authenticated without credentials",
+      { provider: "b", id: "x" },
+      "any-authenticated",
+      [],
+      [],
+      false,
+      true,
+    ],
+    [
+      "outside scoped models",
+      { provider: "a", id: "small" },
+      "same-provider",
+      [],
+      [{ provider: "a", id: "main" }],
+      true,
+      true,
+    ],
+    [
+      "inside scoped models",
+      { provider: "a", id: "small" },
+      "same-provider",
+      [],
+      [{ provider: "a", id: "small" }],
+      false,
+      false,
+    ],
+    [
+      "scoped other provider still needs the policy",
+      { provider: "b", id: "x" },
+      "same-provider",
+      [],
+      [{ provider: "b", id: "x" }],
+      true,
+      true,
+    ],
+  ] as const)("%s", (_name, model, policy, allowedModels, scoped, hasAuth, refused) => {
+    const reason = modelRefusal(model, {
+      parent: { provider: "a", id: "main" },
+      policy,
+      allowedModels,
+      scoped,
+      hasAuth,
+    })
+    expect(reason !== undefined).toBe(refused)
+  })
+
+  it("explains each refusal", () => {
+    const base = {
+      parent: { provider: "a", id: "main" },
+      allowedModels: [],
+      scoped: [],
+      hasAuth: false,
+    }
+    expect(modelRefusal({ provider: "b", id: "x" }, { ...base, policy: "same-provider" })).toBe(
+      'providerPolicy "same-provider" keeps children on a; set providerPolicy "allowlist" with allowedModels (or "any-authenticated") in epicy/subagents.json to use b/x',
     )
-    expect(modelAllowed({ provider: "a", id: "other" }, [{ provider: "x", id: "y" }], parent)).toBe(
-      false,
+    expect(modelRefusal({ provider: "b", id: "x" }, { ...base, policy: "allowlist" })).toBe(
+      "model b/x is not in allowedModels of epicy/subagents.json",
+    )
+    expect(modelRefusal({ provider: "b", id: "x" }, { ...base, policy: "any-authenticated" })).toBe(
+      "no credentials for provider b",
     )
     expect(
-      modelAllowed(
-        { provider: "b", id: "m" },
-        [
-          { provider: "b", id: "other" },
-          { provider: "other", id: "m" },
-        ],
-        undefined,
+      modelRefusal(
+        { provider: "a", id: "s" },
+        { ...base, policy: "same-provider", scoped: [{ provider: "a", id: "main" }] },
       ),
-    ).toBe(false)
+    ).toBe("model a/s is not in this session's scoped models")
+    expect(
+      modelRefusal(
+        { provider: "b", id: "x" },
+        { ...base, parent: undefined, policy: "same-provider" },
+      ),
+    ).toContain("keeps children on the parent's provider")
   })
+
   it("extracts only well-formed text blocks and counts only finite numbers as tokens", () => {
     expect(
       extractAssistantText([

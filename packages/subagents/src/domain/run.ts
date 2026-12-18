@@ -37,18 +37,52 @@ export function parseModelRef(
   return { provider: ref.slice(0, slash), id: ref.slice(slash + 1) }
 }
 
+export type ProviderPolicy = "same-provider" | "allowlist" | "any-authenticated"
+
+type ModelId = { provider: string; id: string }
+
+/** `provider`, `provider/*` or `provider/id`, as written in allowedModels. */
+export function matchesModel(model: ModelId, entry: string): boolean {
+  const slash = entry.indexOf("/")
+  if (slash < 0) return entry === model.provider
+  const provider = entry.slice(0, slash)
+  const id = entry.slice(slash + 1)
+  return provider === model.provider && (id === "*" || id === model.id)
+}
+
 /**
- * Whether a child may use this model: the scoped model list (when the user set one) is the
- * allowlist; the parent's own model is always allowed.
+ * Why a child may not use `model`, or undefined when it may. The child sends the task, project
+ * instructions and file contents to that model's service, so leaving the parent's provider is the
+ * user's decision (`providerPolicy`, user config only), never a persona's or a project's. A
+ * scoped model list (--models) narrows it further. The parent's own model is always allowed.
  */
-export function modelAllowed(
-  model: { provider: string; id: string },
-  scoped: readonly { provider: string; id: string }[],
-  parent: { provider: string; id: string } | undefined,
-): boolean {
-  if (parent && parent.provider === model.provider && parent.id === model.id) return true
-  if (scoped.length === 0) return true
-  return scoped.some((item) => item.provider === model.provider && item.id === model.id)
+export function modelRefusal(
+  model: ModelId,
+  options: {
+    parent: ModelId | undefined
+    policy: ProviderPolicy
+    allowedModels: readonly string[]
+    scoped: readonly ModelId[]
+    hasAuth: boolean
+  },
+): string | undefined {
+  const { parent, policy } = options
+  const name = `${model.provider}/${model.id}`
+  if (parent && parent.provider === model.provider && parent.id === model.id) return undefined
+  if (
+    options.scoped.length > 0 &&
+    !options.scoped.some((item) => item.provider === model.provider && item.id === model.id)
+  )
+    return `model ${name} is not in this session's scoped models`
+  if (parent?.provider === model.provider) return undefined
+  if (policy === "allowlist") {
+    return options.allowedModels.some((entry) => matchesModel(model, entry))
+      ? undefined
+      : `model ${name} is not in allowedModels of epicy/subagents.json`
+  }
+  if (policy === "any-authenticated")
+    return options.hasAuth ? undefined : `no credentials for provider ${model.provider}`
+  return `providerPolicy "same-provider" keeps children on ${parent?.provider ?? "the parent's provider"}; set providerPolicy "allowlist" with allowedModels (or "any-authenticated") in epicy/subagents.json to use ${name}`
 }
 
 /** Text blocks of one assistant message, ignoring thinking and tool calls. */

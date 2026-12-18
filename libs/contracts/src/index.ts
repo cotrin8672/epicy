@@ -44,6 +44,21 @@ export type Events = {
     verdict: "allow" | "ask" | "deny"
     origin: "direct" | "nested"
   }
+  /**
+   * Queries, answered synchronously by the plugin that owns the answer (see `ask`). No answer
+   * means that plugin is not installed: Guard absent = no policy, Web absent = no reference.
+   */
+  "harness.v1.guard.check": Scope & {
+    tool: string
+    input: Record<string, unknown>
+    reply: (decision: { verdict: "allow" | "ask" | "deny"; reason: string }) => void
+  }
+  "harness.v1.guard.usable": Scope & { tools: string[]; reply: (usable: string[]) => void }
+  "harness.v1.web.resolve": Scope & {
+    tool: string
+    ref: string
+    reply: (url: string | undefined) => void
+  }
   "harness.v1.web": Scope & {
     op: "search" | "fetch" | "find"
     outcome: "ok" | "error" | "rate_limited"
@@ -59,6 +74,29 @@ export type Events = {
 export function scopeFrom(ctx: Pick<ExtensionContext, "sessionManager">, epoch = 0): Scope {
   const session = ctx.sessionManager.getSessionId()
   return { v: 1, session, branch: session, epoch, eventId: randomUUID() }
+}
+
+type Query = "harness.v1.guard.check" | "harness.v1.guard.usable" | "harness.v1.web.resolve"
+type Answer<K extends Query> = Parameters<Events[K]["reply"]>[0]
+
+/**
+ * Ask the plugin that owns `channel` and return its answer, or `undefined` when nobody answered
+ * (that plugin is not installed). pi.events delivers synchronously, so the answer is there when
+ * `emit` returns; an answer that comes later is ignored.
+ */
+export function ask<K extends Query>(
+  events: { emit(channel: string, data: unknown): void },
+  channel: K,
+  data: Omit<Events[K], "reply">,
+): { answer: Answer<K> } | undefined {
+  let result: { answer: Answer<K> } | undefined
+  let open = true
+  const reply = (answer: Answer<K>) => {
+    if (open && result === undefined) result = { answer }
+  }
+  events.emit(channel, { ...data, reply })
+  open = false
+  return result
 }
 
 export function sameScope(a: Scope, b: Scope): boolean {

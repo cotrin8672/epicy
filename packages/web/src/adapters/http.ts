@@ -9,7 +9,7 @@ import {
   htmlToMarkdown,
   type PageLink,
 } from "../domain/content.ts"
-import { hostMatches, isBlockedAddress, isBlockedHostname, parseAllowedUrl } from "../domain/url.ts"
+import { isBlockedAddress, isBlockedHostname, parseAllowedUrl } from "../domain/url.ts"
 
 export type FetchInit = {
   redirect?: "manual" | undefined
@@ -29,8 +29,11 @@ export type FetchDeps = {
   maxBytes: number
   signal?: AbortSignal | undefined
   now?: () => Date
-  /** Hosts allowed by the user's Guard policy; applied to the first URL and every redirect. */
-  allowedHosts?: readonly string[] | undefined
+  /**
+   * Whether a redirect target may be requested; returns why not. The first URL was already judged
+   * (by Guard's tool_call, possibly with the user's approval), so only redirect hops are asked.
+   */
+  allowRedirect?: ((url: string) => string | undefined) | undefined
 }
 
 export const lookupAll: LookupLike = async (hostname) =>
@@ -129,10 +132,9 @@ export async function fetchPage(rawUrl: string, deps: FetchDeps): Promise<Fetche
   let url = requested
 
   for (let hop = 0; ; hop++) {
-    const host = url.hostname.replace(/^\[(.*)\]$/, "$1")
-    if (deps.allowedHosts !== undefined && !hostMatches(host, deps.allowedHosts)) {
-      throw new Error(`host is not in the configured fetch hosts`)
-    }
+    // Asked before any DNS lookup, so a refused host is never even resolved.
+    const refusal = hop > 0 ? deps.allowRedirect?.(url.href) : undefined
+    if (refusal !== undefined) throw new Error(`redirect refused: ${refusal}`)
     const address = await assertPublicHost(url, deps.lookup)
     const response = await deps.fetch(url.href, { redirect: "manual", signal, address })
     const location = response.headers.get("location")

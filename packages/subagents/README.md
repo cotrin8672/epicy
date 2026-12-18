@@ -21,13 +21,18 @@ pi install npm:@epicy/subagents
   (`ctx.executeTool()`), so Guard, validation and caches apply to every child tool call.
 - A persona only narrows the parent's active tools: never `bash`, `write`, `edit` or
   `spawn_subagent`. Nested spawns are denied by the allowlist and by Guard.
+- With `@epicy/guard` installed, a child is only given tools Guard could allow (Guard answers over
+  `pi.events`; its rules are not copied here). Guard still checks every child call.
 - `web_searcher` is available only when both a search-capability and a fetch-capability tool are
   usable; it gets no project AGENTS.md and no local tools.
 - Local personas inherit project AGENTS.md once. The child uses the parent's model and thinking
   level unless the call (`model`, `thinking`) or the persona file says otherwise.
-- `model` may be any `provider/id` you have credentials for, also another provider. If you limited
-  the session with `--models`, only those models (and the parent's) are allowed. A missing login
-  shows up as the child's error text.
+- `model` may name any model of the parent's provider. Another provider receives the task, project
+  instructions and file contents, so that is your choice in `subagents.json` (user file only),
+  never a persona's: `"providerPolicy": "allowlist"` with `"allowedModels": ["openrouter",
+  "anthropic/claude-haiku-4-5", "groq/*"]`, or `"any-authenticated"` for any provider you are
+  logged in to. The default is `"same-provider"`. With `--models` only those models (and the
+  parent's) are allowed. A missing login shows up as the child's error text.
 - At most `parallel` children run at once (default 2, max 4). Budgets: `maxTurns` (20), `maxSeconds`
   (180), final report 16 KiB. When a budget is hit the collected report is returned as `partial`.
 - Cancelling the parent aborts in-flight model requests and web fetches; queued children never
@@ -45,7 +50,8 @@ pi install npm:@epicy/subagents
   "maxSeconds": 180,
   "inheritAgents": true,
   "personas": ["explorer", "reviewer", "web_searcher"],
-  "webTools": ["web_search", "web_fetch", "web_find"]
+  "webTools": ["web_search", "web_fetch", "web_find"],
+  "providerPolicy": "same-provider"
 }
 ```
 

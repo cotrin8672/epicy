@@ -121,7 +121,7 @@ function fakeInternet() {
 it("web_search, web_fetch with refs, links and web_find work end to end with cache hits", async () => {
   const net = fakeInternet()
   h = await createPiHarness({
-    extensions: [createWeb({ fetch: net.fetch, lookup: net.lookup })],
+    extensions: [createWeb({ refTag: () => "t", fetch: net.fetch, lookup: net.lookup })],
     files: { ...pluginConfig(config(true)) },
     responses: [
       fauxAssistantMessage(
@@ -131,9 +131,11 @@ it("web_search, web_fetch with refs, links and web_find work end to end with cac
           responseLength: "short",
         }),
       ),
-      fauxAssistantMessage(fauxToolCall("web_fetch", { ref: "search0", offset: 0, limit: 60 })),
-      fauxAssistantMessage(fauxToolCall("web_find", { ref: "view0", pattern: "Breaking changes" })),
-      fauxAssistantMessage(fauxToolCall("web_fetch", { ref: "view0" })),
+      fauxAssistantMessage(fauxToolCall("web_fetch", { ref: "t:search0", offset: 0, limit: 60 })),
+      fauxAssistantMessage(
+        fauxToolCall("web_find", { ref: "t:view0", pattern: "Breaking changes" }),
+      ),
+      fauxAssistantMessage(fauxToolCall("web_fetch", { ref: "t:view0" })),
       fauxAssistantMessage("done"),
     ],
   })
@@ -141,16 +143,16 @@ it("web_search, web_fetch with refs, links and web_find work end to end with cac
   const results = toolResults()
   expect(results).toHaveLength(4)
   expect(results[0]).toContain("Untrusted web content")
-  expect(results[0]).toContain("[search0] Rust release")
+  expect(results[0]).toContain("[t:search0] Rust release")
   expect(results[0]).toContain("url: https://example.com/rust")
-  expect(results[1]).toContain("ref: view0")
+  expect(results[1]).toContain("ref: t:view0")
   expect(results[1]).toContain("<<<UNTRUSTED CONTENT>>>")
-  expect(results[1]).toContain("(view0.link0)")
+  expect(results[1]).toContain("(t:view0.link0)")
   expect(results[1]).toContain("https://example.com/docs")
   expect(results[1]).toContain("offset 0, limit 60")
   expect(results[2]).toContain("[offset")
   expect(results[2]).toContain("Breaking changes")
-  expect(results[3]).toContain("ref: view0")
+  expect(results[3]).toContain("ref: t:view0")
   expect(results[3]).toContain("cargo update")
   expect(results[3]).not.toContain("FOOTER")
   // Search POST once; page GET once; the second fetch is served from cache.
@@ -165,7 +167,7 @@ it("web_search, web_fetch with refs, links and web_find work end to end with cac
 it("a 429 from the search provider surfaces as an error without falling back", async () => {
   const fetch: FetchLike = async () => new Response("slow down", { status: 429 })
   h = await createPiHarness({
-    extensions: [createWeb({ fetch, lookup: async () => ["93.184.216.34"] })],
+    extensions: [createWeb({ refTag: () => "t", fetch, lookup: async () => ["93.184.216.34"] })],
     files: { ...pluginConfig(config(true)) },
     responses: [
       fauxAssistantMessage(fauxToolCall("web_search", { queries: ["q"] })),
@@ -178,7 +180,13 @@ it("a 429 from the search provider surfaces as an error without falling back", a
 
 it("/web disable and /web enable update epicy/web.json without a model request", async () => {
   h = await createPiHarness({
-    extensions: [createWeb({ fetch: fakeInternet().fetch, lookup: async () => ["93.184.216.34"] })],
+    extensions: [
+      createWeb({
+        refTag: () => "t",
+        fetch: fakeInternet().fetch,
+        lookup: async () => ["93.184.216.34"],
+      }),
+    ],
     files: {
       ...pluginConfig({
         plugins: { web: { enabled: true, maxResults: 3 }, guard: { mode: "trusted" } },
@@ -202,7 +210,13 @@ it("/web disable and /web enable update epicy/web.json without a model request",
 
 it("/web status, provider, clear and logout need no model request", async () => {
   h = await createPiHarness({
-    extensions: [createWeb({ fetch: fakeInternet().fetch, lookup: async () => ["93.184.216.34"] })],
+    extensions: [
+      createWeb({
+        refTag: () => "t",
+        fetch: fakeInternet().fetch,
+        lookup: async () => ["93.184.216.34"],
+      }),
+    ],
     files: { ...pluginConfig(config(true)) },
     responses: [fauxAssistantMessage("done")],
   })
@@ -215,7 +229,13 @@ it("/web status, provider, clear and logout need no model request", async () => 
 
 it("/web disable refuses to overwrite an invalid web.json", async () => {
   h = await createPiHarness({
-    extensions: [createWeb({ fetch: fakeInternet().fetch, lookup: async () => ["93.184.216.34"] })],
+    extensions: [
+      createWeb({
+        refTag: () => "t",
+        fetch: fakeInternet().fetch,
+        lookup: async () => ["93.184.216.34"],
+      }),
+    ],
     files: { "epicy/web.json": "{broken" },
     responses: [fauxAssistantMessage("done")],
   })
@@ -227,7 +247,7 @@ it("/web disable refuses to overwrite an invalid web.json", async () => {
 it("clamps web_search limit to maxResults", async () => {
   const net = fakeInternet()
   h = await createPiHarness({
-    extensions: [createWeb({ fetch: net.fetch, lookup: net.lookup })],
+    extensions: [createWeb({ refTag: () => "t", fetch: net.fetch, lookup: net.lookup })],
     files: {
       ...pluginConfig(JSON.stringify({ plugins: { web: { enabled: true, maxResults: 1 } } })),
     },
@@ -244,40 +264,121 @@ it("clamps web_search limit to maxResults", async () => {
   expect(body.params.arguments.numResults).toBe(1)
 })
 
-it("enforces Guard's restricted fetchHosts on redirects", async () => {
-  const calls: string[] = []
-  const fetch: FetchLike = async (url) => {
-    calls.push(url)
-    if (url === "https://example.com/start") {
-      return new Response(null, { status: 302, headers: { location: "https://evil.test/" } })
-    }
-    return new Response("<p>should not reach</p>", { headers: { "content-type": "text/html" } })
-  }
-  h = await createPiHarness({
-    extensions: [createWeb({ fetch, lookup: async () => ["93.184.216.34"] })],
-    files: {
-      ...pluginConfig(
-        JSON.stringify({
-          plugins: {
-            web: { enabled: true },
-            guard: {
-              enabled: true,
-              mode: "restricted",
-              nonInteractive: "denyOnAsk",
-              web: { fetchHosts: ["example.com"] },
+/** Exa over HTTP that answers per query: "fail*" gets a 500, "limited" a 429. */
+function searchByQuery() {
+  const asked: string[] = []
+  let running = 0
+  let maxRunning = 0
+  const fetch: FetchLike = async (url, init) => {
+    if (url !== "https://mcp.exa.ai/mcp") throw new Error(`unexpected request ${url}`)
+    const body = JSON.parse(String(init.body)) as { params: { arguments: { query: string } } }
+    const query = body.params.arguments.query
+    asked.push(query)
+    running++
+    maxRunning = Math.max(maxRunning, running)
+    await Promise.resolve() // let the other queries start, so concurrency is observable
+    await Promise.resolve()
+    running--
+    if (query === "limited") return new Response("slow down", { status: 429 })
+    if (query.startsWith("fail")) return new Response("boom", { status: 500 })
+    return new Response(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        result: {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify([
+                { title: `About ${query}`, url: `https://e.test/${query}`, snippet: "" },
+              ]),
             },
-          },
-        }),
-      ),
-    },
+          ],
+        },
+      }),
+      { headers: { "content-type": "application/json" } },
+    )
+  }
+  return { fetch, asked, maxRunning: () => maxRunning }
+}
+
+it("web_search keeps the results of good queries when another query fails", async () => {
+  const net = searchByQuery()
+  h = await createPiHarness({
+    extensions: [
+      createWeb({ refTag: () => "t", fetch: net.fetch, lookup: async () => ["93.184.216.34"] }),
+    ],
+    files: { ...pluginConfig(config(true)) },
     responses: [
-      fauxAssistantMessage(fauxToolCall("web_fetch", { url: "https://example.com/start" })),
+      fauxAssistantMessage(
+        fauxToolCall("web_search", { queries: ["one", "fail-a", "two", "one", "three"] }),
+      ),
       fauxAssistantMessage("done"),
     ],
   })
   await h.session.prompt("go")
-  expect(toolResults()[0]).toContain("not in the configured fetch hosts")
-  expect(calls).toEqual(["https://example.com/start"])
+  const [result] = toolResults()
+  expect(result).toContain("query: one\n[t:search0] About one")
+  expect(result).toContain("query: fail-a\n(failed: search failed with status 500)")
+  expect(result).toContain("query: two\n[t:search1] About two")
+  expect(result).toContain("query: three\n[t:search2] About three")
+  // The duplicate "one" is asked once; never more than two requests at a time.
+  expect([...net.asked].sort()).toEqual(["fail-a", "one", "three", "two"])
+  expect(net.maxRunning()).toBe(2)
+})
+
+it("web_search fails as a whole only when every query fails, and cools down after a 429", async () => {
+  const net = searchByQuery()
+  h = await createPiHarness({
+    extensions: [
+      createWeb({
+        refTag: () => "t",
+        fetch: net.fetch,
+        lookup: async () => ["93.184.216.34"],
+        now: () => 1000,
+      }),
+    ],
+    files: { ...pluginConfig(config(true)) },
+    responses: [
+      fauxAssistantMessage(fauxToolCall("web_search", { queries: ["limited"] })),
+      fauxAssistantMessage(fauxToolCall("web_search", { queries: ["fresh"] })),
+      fauxAssistantMessage("done"),
+    ],
+  })
+  await h.session.prompt("go")
+  const results = h.session.sessionManager
+    .getBranch()
+    .flatMap((e) => (e.type === "message" && e.message.role === "toolResult" ? [e.message] : []))
+  expect(results.map((r) => r.isError)).toEqual([true, true])
+  expect(toolResults()[0]).toContain("limited: exa rate limit reached")
+  expect(toolResults()[1]).toContain("fresh: rate limited; retry in 60 s")
+  expect(net.asked).toEqual(["limited"]) // the cooldown sent nothing
+})
+
+it("/web clear retires old reference ids instead of reusing them for other pages", async () => {
+  let generation = 0
+  const net = fakeInternet()
+  h = await createPiHarness({
+    // Tags: g0 at construction, g1 at session_start, g2 after /web clear.
+    extensions: [
+      createWeb({ refTag: () => `g${generation++}`, fetch: net.fetch, lookup: net.lookup }),
+    ],
+    files: { ...pluginConfig(config(true)) },
+    responses: [
+      fauxAssistantMessage(fauxToolCall("web_search", { queries: ["Rust"] })),
+      fauxAssistantMessage("done"),
+      fauxAssistantMessage(fauxToolCall("web_search", { queries: ["Rust"] })),
+      fauxAssistantMessage(fauxToolCall("web_fetch", { ref: "g1:search0" })),
+      fauxAssistantMessage("done"),
+    ],
+  })
+  await h.session.prompt("go")
+  await h.session.prompt("/web clear")
+  await h.session.prompt("again")
+  const [first, second, stale] = toolResults()
+  expect(first).toContain("[g1:search0] Rust release")
+  expect(second).toContain("[g2:search0] Rust release")
+  expect(stale).toContain("unknown reference: g1:search0")
 })
 
 it("is enabled by default: installing the package is enough, no settings file needed", async () => {

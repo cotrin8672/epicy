@@ -38,8 +38,14 @@ type Events = {
   "harness.v1.edit": Scope & { format: string, result: "ok" | "stale" | "ambiguous" | "error" }
   "harness.v1.mask": Scope & { mode: "shadow" | "apply", before: number, saved: number, reason: string }
   "harness.v1.child": Scope & { role: string, requests: number, elapsedMs: number, outcome: string }
+  // 同期問い合わせ（libs/contracts の ask()）。答えるのは所有者だけ、応答なし＝その拡張は未導入
+  "harness.v1.guard.check": Scope & { tool: string, input: object, reply(d: { verdict, reason }): void }
+  "harness.v1.guard.usable": Scope & { tools: string[], reply(usable: string[]): void }
+  "harness.v1.web.resolve": Scope & { tool: string, ref: string, reply(url?: string): void }
 }
 ```
+
+権限ルールは guard の decide() だけに置き、他の拡張は guard.json を読まずに上の問い合わせで聞く。最終判断は常に guard 自身の tool_call 検査（子の呼び出しも同じ経路）で、問い合わせは子に見せるツールの絞り込みとリダイレクト先の確認に使う補助に留める。web.resolve に応答がなければ ref の取得は従来どおり restricted で拒否する。
 
 session と branch はローカルで生成する不透明な識別子。epoch は圧縮成功世代。eventId は再送時も同一。ジョブの所有権はセッションに残し、現在の枝に見せる件数だけを再集計する。異なる版・セッション・枝のイベントは無視する。jobs は絶対数で送り、古い seq を捨てる。meter は起動時と復元時に query を発行し、応答未着なら jobs 欄を省く。サンプル値やゼロを捏造しない。
 

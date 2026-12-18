@@ -27,6 +27,7 @@
   "dependencies": {
     "@mozilla/readability": "0.6.0",
     "linkedom": "0.18.15",
+    "p-limit": "7.3.3",
     "turndown": "7.2.5",
     "turndown-plugin-gfm": "1.0.2"
   },

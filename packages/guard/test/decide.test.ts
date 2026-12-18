@@ -6,6 +6,7 @@ import {
   type DecideRequest,
   decide,
   isDestructiveCommand,
+  usableByChild,
   isSensitivePath,
   type Verdict,
 } from "../src/domain/decide.ts"
@@ -739,5 +740,106 @@ describe("web host rules", () => {
     expect(hostMatches("evil-example.com", ["example.com"])).toBe(false)
     expect(hostMatches("anything", ["*"])).toBe(true)
     expect(hostMatches("x", undefined)).toBe(false)
+  })
+})
+
+describe("web references are judged by the URL they resolve to", () => {
+  const refs: Record<string, string> = {
+    "t:search0": "https://docs.julialang.org/en/v1/",
+    "t:search1": "https://evil.test/",
+    "t:view0.link0": "https://169.254.169.254/latest",
+  }
+  const resolveRef = (_tool: string, ref: string) => refs[ref]
+  const restricted = (input: Record<string, unknown>, tool = "web_fetch") =>
+    decide({
+      ...base,
+      tool,
+      input,
+      mode: "restricted",
+      web: { fetchHosts: ["docs.julialang.org"] },
+      resolveRef,
+    })
+
+  it("allows a ref to a listed host and denies one to an unlisted host in restricted mode", () => {
+    expect(restricted({ ref: "t:search0" })).toEqual({
+      verdict: "allow",
+      reason: "fetch host is registered",
+    })
+    expect(restricted({ ref: "t:search1" })).toEqual({
+      verdict: "deny",
+      reason: "fetch host is not configured in restricted mode",
+    })
+  })
+
+  it("ignores a decoy url next to the ref: the ref is what gets fetched", () => {
+    expect(restricted({ ref: "t:search1", url: "https://docs.julialang.org/" }).verdict).toBe(
+      "deny",
+    )
+    expect(restricted({ ref: "t:search0", url: "https://evil.test/" }).verdict).toBe("allow")
+  })
+
+  it("denies a ref to cloud metadata even in trusted mode", () => {
+    expect(
+      decide({ ...base, tool: "web_fetch", input: { ref: "t:view0.link0" }, resolveRef }),
+    ).toEqual({ verdict: "deny", reason: "cloud metadata is not allowed" })
+  })
+
+  it("falls back to the old rule when nobody can resolve the ref", () => {
+    expect(restricted({ ref: "t:unknown" })).toEqual({
+      verdict: "deny",
+      reason: "fetch is not configured in restricted mode",
+    })
+    expect(decide({ ...base, tool: "web_fetch", input: { ref: "x" } }).verdict).toBe("allow")
+  })
+
+  it("never asks for a ref of a tool that is not epicy's", () => {
+    let asked = false
+    decide({
+      ...base,
+      tool: "mcp__other__fetch",
+      input: { ref: "t:search0", url: "https://evil.test/" },
+      resolveRef: () => {
+        asked = true
+        return "https://docs.julialang.org/"
+      },
+    })
+    expect(asked).toBe(false)
+  })
+})
+
+describe("usableByChild (asked by @epicy/subagents over pi.events)", () => {
+  it.each([
+    ["web_search", { searchHosts: ["*"] }, [], true],
+    ["web_search", { searchHosts: ["exa"] }, [], true],
+    ["web_search", { searchHosts: ["exa.ai"] }, [], true],
+    ["web_search", { searchHosts: ["MCP.EXA.AI."] }, [], true],
+    ["web_search", { searchHosts: ["web_search"] }, [], true],
+    ["web_search", { searchHosts: ["example.com"] }, [], false],
+    ["web_search", {}, [], false],
+    ["mcp__exa__web_search_exa", { searchHosts: ["exa"] }, [], true],
+    ["xmcp__exa__search", { searchHosts: ["*"] }, [], false],
+    ["mcp__other__search", { searchHosts: ["*"] }, [], false],
+    ["web_fetch", { fetchHosts: ["example.com"] }, [], true],
+    ["web_fetch", { fetchHosts: [""] }, [], false],
+    ["web_fetch", {}, [], false],
+    ["web_click", { fetchHosts: ["example.com"] }, [], true],
+    ["mcp__exa__crawling_exa", { fetchHosts: ["example.com"] }, [], true],
+    ["mcp__other__fetch", { fetchHosts: ["example.com"] }, [], false],
+    ["web_find", {}, [], true],
+    ["read", {}, [], true],
+    ["grep", {}, [], true],
+    ["write", {}, [], false],
+    ["bash", {}, [], false],
+    ["spawn_subagent", {}, [], false],
+    ["unknown", {}, [], false],
+    ["unknown", {}, ["unknown"], true],
+    ["mcp__other__fetch", {}, ["mcp__other__fetch"], true],
+  ] as const)("restricted: %s with %o, allowTools %o => %s", (tool, web, allowTools, expected) => {
+    expect(usableByChild(tool, "restricted", allowTools, web)).toBe(expected)
+  })
+
+  it("trusted mode lets a child use any tool (Guard still judges every call)", () => {
+    for (const tool of ["bash", "web_fetch", "unknown"])
+      expect(usableByChild(tool, "trusted", [], {})).toBe(true)
   })
 })

@@ -405,6 +405,48 @@ it("an unknown or malformed model is refused before any child starts", async () 
   expect(h.faux.state.callCount).toBe(3)
 })
 
+// A second provider whose model a persona can name. It is never called: every case is refused.
+const otherProvider = (pi: ExtensionAPI) =>
+  pi.registerProvider("other", {
+    baseUrl: "https://other.invalid",
+    apiKey: "unused",
+    api: "anthropic-messages",
+    models: [
+      {
+        id: "m",
+        name: "m",
+        reasoning: false,
+        input: ["text"],
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        contextWindow: 1000,
+        maxTokens: 100,
+      },
+    ],
+  })
+
+it.each([
+  [undefined, 'providerPolicy "same-provider" keeps children on faux'],
+  [
+    { providerPolicy: "allowlist", allowedModels: ["other/x"] },
+    "model other/m is not in allowedModels of epicy/subagents.json",
+  ],
+])(
+  "a persona cannot move a child to another provider unless the user allows it (%o)",
+  async (settings, refusal) => {
+    h = await createPiHarness({
+      extensions: [otherProvider, subagents],
+      files: {
+        "epicy/personas/remote.md": PERSONA("model: other/m\n"),
+        ...(settings ? pluginConfig(JSON.stringify({ plugins: { subagents: settings } })) : {}),
+      },
+      responses: [fauxAssistantMessage(spawnCall("remote", "x")), fauxAssistantMessage("done")],
+    })
+    await h.session.prompt("go")
+    expect(results()[0]).toMatchObject({ isError: true, text: expect.stringContaining(refusal) })
+    expect(h.faux.state.callCount).toBe(2)
+  },
+)
+
 it("/hagents shows a persona file's origin and model", async () => {
   h = await createPiHarness({
     extensions: [subagents],

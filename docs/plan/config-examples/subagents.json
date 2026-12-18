@@ -13,5 +13,6 @@
     "web_search",
     "web_fetch",
     "web_find"
-  ]
+  ],
+  "providerPolicy": "same-provider"
 }

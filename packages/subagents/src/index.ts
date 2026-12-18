@@ -4,19 +4,13 @@ import {
   getAgentDir,
   loadProjectContextFiles,
 } from "@earendil-works/pi-coding-agent"
-import { loadConfig, readUserConfig } from "@internal/config"
-import { type Events, scopeFrom } from "@internal/contracts"
+import { loadConfig } from "@internal/config"
+import { ask, type Events, scopeFrom } from "@internal/contracts"
 import pLimit, { type LimitFunction } from "p-limit"
 import { type Static, Type } from "typebox"
 import { type AgentRunResult, runAgentChild } from "./adapters/agent.ts"
 import { loadPersonaFiles } from "./adapters/persona-files.ts"
-import {
-  BUILT_IN_PERSONAS,
-  guardAllowsTool,
-  type GuardPolicy,
-  type PersonaDef,
-  resolvePersona,
-} from "./domain/personas.ts"
+import { BUILT_IN_PERSONAS, type PersonaDef, resolvePersona } from "./domain/personas.ts"
 import {
   buildSystemPrompt,
   EMPTY_TOKENS,
@@ -24,7 +18,7 @@ import {
   MAX_ANSWER_BYTES,
   MAX_SECONDS,
   MAX_TURNS,
-  modelAllowed,
+  modelRefusal,
   parseModelRef,
 } from "./domain/run.ts"
 
@@ -40,6 +34,14 @@ const schema = Type.Object(
     webTools: Type.Optional(Type.Array(Type.String())),
     maxTurns: Type.Integer({ minimum: 1 }),
     maxSeconds: Type.Number({ minimum: 1 }),
+    // Where a child's model may run: the parent's provider only (default), listed models, or any
+    // provider with credentials. Children send project files and instructions to that service.
+    providerPolicy: Type.Union([
+      Type.Literal("same-provider"),
+      Type.Literal("allowlist"),
+      Type.Literal("any-authenticated"),
+    ]),
+    allowedModels: Type.Optional(Type.Array(Type.String())),
   },
   { additionalProperties: false },
 )
@@ -51,6 +53,7 @@ const defaults: Config = {
   personas: ["explorer", "reviewer", "web_searcher"],
   maxTurns: MAX_TURNS,
   maxSeconds: MAX_SECONDS,
+  providerPolicy: "same-provider",
 }
 
 const parameters = (personas: string) =>
@@ -116,7 +119,7 @@ export default function subagents(pi: ExtensionAPI) {
     handler: async (_args, ctx) => {
       if (!config || !limit)
         return ctx.ui.notify("pi-subagents is disabled (epicy/subagents.json)", "info")
-      const active = effectiveParentTools(pi.getActiveTools())
+      const active = effectiveParentTools(ctx, pi.getActiveTools())
       const lines = personaNames().map((name) => {
         const p = resolvePersona(name, config!, active, custom)
         const origin = custom[name] ? ` (${custom[name].origin} file)` : ""
@@ -130,6 +133,18 @@ export default function subagents(pi: ExtensionAPI) {
       ctx.ui.notify(lines.join("\n"), "info")
     },
   })
+
+  /** The parent's active tools that Guard (when installed) would let a child use. */
+  function effectiveParentTools(
+    ctx: Parameters<typeof scopeFrom>[0],
+    parentTools: readonly string[],
+  ): string[] {
+    const reply = ask(pi.events, "harness.v1.guard.usable", {
+      ...scopeFrom(ctx),
+      tools: [...parentTools],
+    })
+    return reply ? parentTools.filter((tool) => reply.answer.includes(tool)) : [...parentTools]
+  }
 
   /** Built-ins listed in the config, plus every persona file (a file is enabled by existing). */
   function personaNames(): string[] {
@@ -161,7 +176,7 @@ export default function subagents(pi: ExtensionAPI) {
         const persona = resolvePersona(
           params.agent,
           config,
-          effectiveParentTools(pi.getActiveTools()),
+          effectiveParentTools(ctx, pi.getActiveTools()),
           custom,
         )
         if (!persona.ok) throw new Error(`spawn_subagent ${params.agent}: ${persona.reason}`)
@@ -180,16 +195,16 @@ export default function subagents(pi: ExtensionAPI) {
           )
         // No credentials check here: Pi resolves auth per request, and a missing login comes back
         // as the child's error text ("Provider is not configured: ...").
-        if (
-          !modelAllowed(
-            model,
-            ctx.scopedModels.map((scoped) => scoped.model),
-            current,
-          )
-        )
-          throw new Error(
-            `spawn_subagent: model ${model.provider}/${model.id} is not in this session's scoped models`,
-          )
+        const refusal = modelRefusal(model, {
+          parent: current,
+          policy: config.providerPolicy,
+          allowedModels: config.allowedModels ?? [],
+          scoped: ctx.scopedModels.map((scoped) => scoped.model),
+          hasAuth:
+            config.providerPolicy === "any-authenticated" &&
+            ctx.modelRegistry.hasConfiguredAuth(model),
+        })
+        if (refusal) throw new Error(`spawn_subagent: ${refusal}`)
         const requestedThinking = params.thinking ?? persona.thinking ?? ctx.thinkingLevel ?? "off"
         if (!isThinkingLevel(requestedThinking))
           throw new Error(`spawn_subagent: unknown thinking level "${requestedThinking}"`)
@@ -299,38 +314,4 @@ function truncateAnswer(text: string): string {
     .toString("utf8")
     .replace(/\uFFFD+$/, "")
   return `${cut}${marker}`
-}
-
-function stringArray(value: unknown): string[] {
-  return Array.isArray(value)
-    ? value.filter((entry): entry is string => typeof entry === "string")
-    : []
-}
-
-/** Read Guard's user-level policy so personas never advertise tools it would deny. */
-function readGuardPolicy(): GuardPolicy | undefined {
-  let section: Record<string, unknown> | undefined
-  try {
-    section = readUserConfig("guard")
-  } catch {
-    return { denyAll: true }
-  }
-  if (section === undefined || section.enabled === false) return undefined
-  const mode = section.mode === undefined ? "trusted" : section.mode
-  if (mode !== "trusted" && mode !== "restricted") return { denyAll: true }
-  const web =
-    typeof section.web === "object" && section.web !== null && !Array.isArray(section.web)
-      ? (section.web as Record<string, unknown>)
-      : {}
-  return {
-    mode,
-    allowTools: stringArray(section.allowTools),
-    searchHosts: stringArray(web.searchHosts),
-    fetchHosts: stringArray(web.fetchHosts),
-  }
-}
-
-function effectiveParentTools(parentTools: readonly string[]): string[] {
-  const policy = readGuardPolicy()
-  return parentTools.filter((tool) => guardAllowsTool(tool, policy))
 }

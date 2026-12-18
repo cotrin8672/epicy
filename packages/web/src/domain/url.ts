@@ -87,13 +87,3 @@ export function isBlockedHostname(host: string): boolean {
     (isIP(lower) !== 0 && isBlockedAddress(lower))
   )
 }
-
-/** Exact host, any subdomain of a listed host, or "*". */
-export function hostMatches(host: string, listed: readonly string[] | undefined): boolean {
-  if (!listed) return false
-  const lower = host.toLowerCase().replace(/\.+$/, "")
-  return listed.some((entry) => {
-    const allowed = entry.toLowerCase().replace(/\.+$/, "")
-    return allowed === "*" || lower === allowed || lower.endsWith(`.${allowed}`)
-  })
-}

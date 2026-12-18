@@ -28,6 +28,11 @@ export type DecideRequest = {
   nested?: boolean | undefined
   web?: GuardWebConfig | undefined
   paths: Paths
+  /**
+   * The URL a web reference id (`search0`, `view0.link2`) points to, from the plugin that owns the
+   * tool; undefined when nobody can tell. A resolved ref is judged exactly like that URL.
+   */
+  resolveRef?: ((tool: string, ref: string) => string | undefined) | undefined
 }
 
 const READ_TOOLS = new Set(["read", "grep", "find", "ls"])
@@ -69,6 +74,11 @@ function pathOf(input: Record<string, unknown>): string | undefined {
   return undefined
 }
 
+const isApprovedSearchTool = (tool: string) =>
+  APPROVED_SEARCH_TOOLS.has(tool) || /^mcp__exa__.*search/i.test(tool)
+const isApprovedFetchTool = (tool: string) =>
+  APPROVED_FETCH_TOOLS.has(tool) || /^mcp__exa__.*(fetch|crawl|browse)/i.test(tool)
+
 function networkSearchDecision(
   tool: string,
   mode: GuardMode,
@@ -76,8 +86,7 @@ function networkSearchDecision(
   web: GuardWebConfig,
 ): Decision {
   const blocked: Verdict = mode === "restricted" ? "deny" : "ask"
-  const approved = APPROVED_SEARCH_TOOLS.has(tool) || /^mcp__exa__.*search/i.test(tool)
-  if (approved) {
+  if (isApprovedSearchTool(tool)) {
     if (mode === "trusted") return { verdict: "allow", reason: "approved search service" }
     const searchHosts = web.searchHosts ?? []
     const allowed =
@@ -102,6 +111,7 @@ function networkFetchDecision(
   allowTools: readonly string[],
   tool: string,
   web: GuardWebConfig,
+  resolveRef: DecideRequest["resolveRef"],
 ): Decision {
   const blocked: Verdict = mode === "restricted" ? "deny" : "ask"
   const ref = typeof input.ref === "string" && input.ref.length > 0 ? input.ref : undefined
@@ -112,6 +122,10 @@ function networkFetchDecision(
   // tool with a dummy ref must still pass normal URL/approval checks.
   const refCapable = tool === "web_fetch" || tool === "web_click" || tool === "web_find"
   if (refCapable && ref !== undefined) {
+    // The tool fetches what the ref points to (never `url`), so judge that URL like any other.
+    const resolved = resolveRef?.(tool, ref)
+    if (resolved !== undefined)
+      return networkFetchDecision({ url: resolved }, mode, allowTools, tool, web, undefined)
     if (mode === "trusted") return { verdict: "allow", reason: "fetch by reference" }
     const unrestricted = (web.fetchHosts ?? []).some((entry) => normalizeEntry(entry) === "*")
     return allowTools.includes(tool) || unrestricted
@@ -129,8 +143,8 @@ function networkFetchDecision(
   if (isLocalNetworkHost(parsed.host))
     return { verdict: "deny", reason: "local network fetch is not allowed" }
   if (allowTools.includes(tool)) return { verdict: "allow", reason: "registered fetch tool" }
-  const approved = APPROVED_FETCH_TOOLS.has(tool) || /^mcp__exa__.*(fetch|crawl|browse)/i.test(tool)
-  if (!approved) return { verdict: blocked, reason: "unregistered external fetch service" }
+  if (!isApprovedFetchTool(tool))
+    return { verdict: blocked, reason: "unregistered external fetch service" }
   if (hostMatches(parsed.host, web.fetchHosts))
     return { verdict: "allow", reason: "fetch host is registered" }
   if (mode === "trusted") return { verdict: "allow", reason: "public https fetch" }
@@ -183,7 +197,7 @@ export function decide(request: DecideRequest): Decision {
   if (capability === "network.search") return networkSearchDecision(tool, mode, allowTools, web)
 
   if (capability === "network.fetch")
-    return networkFetchDecision(input, mode, allowTools, tool, web)
+    return networkFetchDecision(input, mode, allowTools, tool, web, request.resolveRef)
 
   if (capability === "agent.spawn") {
     if (request.nested === true)
@@ -194,4 +208,27 @@ export function decide(request: DecideRequest): Decision {
   if (allowTools.includes(tool)) return { verdict: "allow", reason: "listed in allowTools" }
   // readOnlyHint is author-declared and unverified: auxiliary only, never an allow by itself.
   return { verdict: blocked, reason: "unclassified tool" }
+}
+
+/**
+ * Whether Guard could ever let a subagent use this tool, before any path or URL is known. Other
+ * plugins ask this over pi.events (harness.v1.guard.usable) instead of reading guard.json, so the
+ * rules live in one place. Restricted mode never gives a child a write, a shell or a nested spawn.
+ */
+export function usableByChild(
+  tool: string,
+  mode: GuardMode,
+  allowTools: readonly string[],
+  web: GuardWebConfig,
+): boolean {
+  if (mode === "trusted" || allowTools.includes(tool)) return true
+  const capability = capabilityOf(tool)
+  if (capability === "filesystem.read") return true
+  if (capability === "network.search")
+    return networkSearchDecision(tool, mode, allowTools, web).verdict === "allow"
+  if (capability === "network.fetch") {
+    if (tool === "web_find") return true // reads a cached page only
+    return isApprovedFetchTool(tool) && (web.fetchHosts ?? []).some((entry) => entry.length > 0)
+  }
+  return false
 }

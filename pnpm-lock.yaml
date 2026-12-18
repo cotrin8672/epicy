@@ -475,6 +475,9 @@ importers:
       linkedom:
         specifier: 0.18.15
         version: 0.18.15
+      p-limit:
+        specifier: 7.3.3
+        version: 7.3.3
       turndown:
         specifier: 7.2.5
         version: 7.2.5
