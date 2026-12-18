@@ -1,0 +1,36 @@
+"@epicy/adaptive-edit@0.1.1":
+  dir: packages/adaptive-edit
+  intents:
+    - fair-trees-relax
+"@epicy/context@0.1.1":
+  dir: packages/context
+  intents:
+    - fair-trees-relax
+"@epicy/guard@0.1.1":
+  dir: packages/guard
+  intents:
+    - fair-trees-relax
+"@epicy/meter@0.1.1":
+  dir: packages/meter
+  intents:
+    - fair-trees-relax
+"@epicy/search@0.1.1":
+  dir: packages/search
+  intents:
+    - fair-trees-relax
+"@epicy/shell@0.1.1":
+  dir: packages/shell
+  intents:
+    - fair-trees-relax
+"@epicy/subagents@0.1.1":
+  dir: packages/subagents
+  intents:
+    - fair-trees-relax
+"@epicy/telemetry@0.1.1":
+  dir: packages/telemetry
+  intents:
+    - fair-trees-relax
+"@epicy/web@0.1.1":
+  dir: packages/web
+  intents:
+    - fair-trees-relax

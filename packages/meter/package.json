@@ -1,6 +1,6 @@
 {
   "name": "@epicy/meter",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Per-turn resource meter (context, turn, elapsed, jobs) for the Pi coding agent",
   "keywords": [
     "pi-package"

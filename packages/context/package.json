@@ -1,6 +1,6 @@
 {
   "name": "@epicy/context",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Shadow-mode decisions on when trimming old tool results would delay Pi compaction",
   "keywords": [
     "pi-package"

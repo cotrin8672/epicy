@@ -1,6 +1,6 @@
 {
   "name": "@epicy/adaptive-edit",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "One edit format per model for Pi, with edits refused when the file changed since it was read",
   "keywords": [
     "pi-package"

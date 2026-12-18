@@ -1,6 +1,6 @@
 {
   "name": "@epicy/web",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "HTTPS-only web_fetch for Pi: private addresses blocked, HTML to Markdown",
   "keywords": [
     "pi-package"
