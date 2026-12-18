@@ -8,11 +8,12 @@ One edit format per model, and no edits on top of changes the model has not seen
 pi install npm:@epicy/adaptive-edit
 ```
 
-- `"format": "native"` (default): nothing changes, Pi's own `edit` and `write` are used.
-- `"format": "replace"`: `edit({ path, old_string, new_string, replace_all? })` — a flat string
-  replacement many models handle well — and a guarded `write({ path, content })`.
+- Default: `edit({ path, old_string, new_string, replace_all? })` — a flat string replacement many
+  models handle well — and a guarded `write({ path, content })`.
+- `"format": "native"` (or `"enabled": false`) keeps Pi's own `edit` and `write`, e.g. for one model
+  via `profiles`.
 
-In `replace` mode:
+By default (not `native`):
 
 - An edit needs a previous `read` of that file, and the file must not have changed since
   (another editor, a script). Otherwise it fails with `stale` and the model reads again.
@@ -28,9 +29,9 @@ Pick the format per model with profiles:
 ```json
 {
   "enabled": true,
-  "format": "native",
+  "format": "replace",
   "fuzzy": false,
-  "profiles": { "anthropic/claude-sonnet-5": { "format": "replace" } }
+  "profiles": { "anthropic/claude-sonnet-5": { "format": "native" } }
 }
 ```
 

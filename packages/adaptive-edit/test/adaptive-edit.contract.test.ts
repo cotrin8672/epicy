@@ -83,10 +83,13 @@ it("write over an existing file that was never read is refused", async () => {
   expect(note()).toBe("keep\n")
 })
 
-it("native (default) leaves Pi's own edit tool in place", async () => {
+it("native leaves Pi's own edit tool in place", async () => {
   h = await createPiHarness({
     extensions: [adaptiveEdit],
-    files: { "note.txt": "alpha\nbeta\n" },
+    files: {
+      ...pluginConfig({ plugins: { "adaptive-edit": { format: "native" } } }),
+      "note.txt": "alpha\nbeta\n",
+    },
     responses: [edit, done],
   })
   await h.session.prompt("go")

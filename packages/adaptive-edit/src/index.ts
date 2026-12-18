@@ -22,7 +22,7 @@ const schema = Type.Object(
   { additionalProperties: false },
 )
 type Config = Static<typeof schema>
-const defaults: Config = { enabled: true, format: "native", fuzzy: false }
+const defaults: Config = { enabled: true, format: "replace", fuzzy: false }
 
 /** What the last top-level read of a real path saw. `full` = the whole file reached the model. */
 type ReadRecord = { hash: string; full: boolean }

@@ -1,10 +1,10 @@
 {
   "enabled": true,
-  "format": "native",
+  "format": "replace",
   "fuzzy": false,
   "profiles": {
     "example-provider/example-model": {
-      "format": "replace"
+      "format": "native"
     }
   }
 }
