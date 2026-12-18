@@ -26,6 +26,8 @@ export type HarnessOptions = {
   settings?: Settings
   /** Built-in extensions kept disabled; defaults to mcp, codemode and tool_search. */
   disabledBuiltinExtensions?: string[]
+  /** Whether the temp project counts as trusted (default: true, like an in-memory session). */
+  projectTrusted?: boolean
 }
 
 /**
@@ -38,6 +40,7 @@ export async function createPiHarness({
   files = {},
   settings,
   disabledBuiltinExtensions = ["mcp", "codemode", "tool_search"],
+  projectTrusted = true,
 }: HarnessOptions) {
   const dir = await mkdtemp(join(tmpdir(), "epicy-"))
   const previousAgentDir = process.env.PI_CODING_AGENT_DIR
@@ -65,6 +68,7 @@ export async function createPiHarness({
     ...(shellPath ? { shellPath } : {}),
     ...settings,
   })
+  settingsManager.setProjectTrusted(projectTrusted)
   const resourceLoader = new DefaultResourceLoader({
     cwd: dir,
     agentDir: dir,

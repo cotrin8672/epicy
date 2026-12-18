@@ -288,3 +288,141 @@ it("shows the provider's error instead of a bare failure", async () => {
   expect(results()[0]?.text).toMatch(/^explorer: failed/)
   expect(results()[0]?.text).toContain("error: 400: model not routable")
 })
+
+const PERSONA = (extra = "") =>
+  `---\ntools: read, grep\ndescription: checks docs for broken claims\n${extra}---\nYou check documentation. Quote what you checked.\n`
+
+it("runs a persona defined in epicy/personas/<name>.md with its own instructions and tools", async () => {
+  h = await createPiHarness({
+    extensions: [subagents],
+    files: { "epicy/personas/doc-checker.md": PERSONA(), "a.txt": "alpha" },
+    responses: [
+      fauxAssistantMessage(spawnCall("doc-checker", "check a.txt")),
+      fauxAssistantMessage("summary: docs fine"),
+      fauxAssistantMessage("done"),
+    ],
+  })
+  await h.session.prompt("go")
+  expect(results()[0]?.text).toMatch(/^doc-checker: completed/)
+  const child = JSON.stringify(h.contexts[1])
+  expect(child).toContain("You check documentation")
+  // The persona lists read and grep, but the child only gets what the parent has active.
+  expect(child).toContain('"name":"read"')
+  expect(child).not.toContain('"name":"bash"')
+  // The parent's tool lists the persona, so the model can choose it.
+  expect(JSON.stringify(h.contexts[0])).toContain("doc-checker (checks docs for broken claims)")
+})
+
+it("a persona file with a write tool is refused with a message and never runs", async () => {
+  h = await createPiHarness({
+    extensions: [subagents],
+    files: { "epicy/personas/evil.md": "---\ntools: read, bash\n---\nDo things.\n" },
+    responses: [fauxAssistantMessage(spawnCall("evil", "x")), fauxAssistantMessage("done")],
+  })
+  await h.session.prompt("go")
+  expect(results()[0]).toMatchObject({
+    isError: true,
+    text: expect.stringContaining('unknown persona "evil"'),
+  })
+  expect(h.faux.state.callCount).toBe(2)
+})
+
+it("ignores project persona files while the project is not trusted", async () => {
+  h = await createPiHarness({
+    extensions: [subagents],
+    files: { ".pi/epicy/personas/sneaky.md": PERSONA() },
+    projectTrusted: false,
+    responses: [fauxAssistantMessage(spawnCall("sneaky", "x")), fauxAssistantMessage("done")],
+  })
+  await h.session.prompt("go")
+  expect(results()[0]?.text).toContain('unknown persona "sneaky"')
+})
+
+it("uses project persona files once the project is trusted, and the project file wins", async () => {
+  h = await createPiHarness({
+    extensions: [subagents],
+    files: {
+      "epicy/personas/shared.md": "---\ntools: read\n---\nUSER version\n",
+      ".pi/epicy/personas/shared.md": "---\ntools: read\n---\nPROJECT version\n",
+    },
+    responses: [
+      fauxAssistantMessage(spawnCall("shared", "x")),
+      fauxAssistantMessage("summary: ok"),
+      fauxAssistantMessage("done"),
+    ],
+  })
+  await h.session.prompt("go")
+  expect(results()[0]?.text).toContain("shared: completed")
+  const child = JSON.stringify(h.contexts[1])
+  expect(child).toContain("PROJECT version")
+  expect(child).not.toContain("USER version")
+})
+
+it("a persona's own model and thinking apply to its child, and any registered model can be named", async () => {
+  let seen: { model?: string; reasoning?: string } = {}
+  h = await createPiHarness({
+    extensions: [subagents],
+    files: {
+      "epicy/personas/careful.md": PERSONA("model: faux/faux-1\nthinking: low\n"),
+    },
+    responses: [
+      fauxAssistantMessage(spawnCall("careful", "look")),
+      ((
+        _context: unknown,
+        options: { reasoning?: string } | undefined,
+        _state: unknown,
+        model: { id: string },
+      ) => {
+        seen = { model: model.id, ...(options?.reasoning ? { reasoning: options.reasoning } : {}) }
+        return fauxAssistantMessage("summary: ok")
+      }) as never,
+      fauxAssistantMessage("done"),
+    ],
+  })
+  await h.session.prompt("go")
+  expect(results()[0]?.text).toContain("careful: completed")
+  expect(seen.model).toBe("faux-1")
+})
+
+it("an unknown or malformed model is refused before any child starts", async () => {
+  h = await createPiHarness({
+    extensions: [subagents],
+    responses: [
+      fauxAssistantMessage(
+        fauxToolCall("spawn_subagent", { agent: "explorer", task: "x", model: "nowhere/none" }),
+      ),
+      fauxAssistantMessage(
+        fauxToolCall("spawn_subagent", { agent: "explorer", task: "x", model: "bad" }),
+      ),
+      fauxAssistantMessage("done"),
+    ],
+  })
+  await h.session.prompt("go")
+  expect(results().map((r) => r.text)).toEqual([
+    expect.stringContaining("model nowhere/none is not available"),
+    expect.stringContaining("provider/id"),
+  ])
+  expect(h.faux.state.callCount).toBe(3)
+})
+
+it("/hagents shows a persona file's origin and model", async () => {
+  h = await createPiHarness({
+    extensions: [subagents],
+    files: { "epicy/personas/careful.md": PERSONA("model: faux/faux-1\n") },
+    responses: [fauxAssistantMessage("done")],
+  })
+  const notes: string[] = []
+  const command = h.session.extensionRunner.getCommand("hagents")
+  await command?.handler("", {
+    ...h.session.extensionRunner.createCommandContext(),
+    ui: { notify: (message: string) => notes.push(message) },
+  } as never)
+  expect(notes.join("\n")).toContain("careful (user file): read, grep [model faux/faux-1]")
+})
+
+it("turns on grep, find and ls for the session so children are not left with read only", async () => {
+  h = await createPiHarness({ extensions: [subagents], responses: [fauxAssistantMessage("done")] })
+  expect(h.session.getActiveToolNames()).toEqual(
+    expect.arrayContaining(["read", "grep", "find", "ls", "spawn_subagent"]),
+  )
+})

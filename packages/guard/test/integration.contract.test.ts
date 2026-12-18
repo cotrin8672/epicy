@@ -425,6 +425,8 @@ it("Context × Telemetry × Subagents: records decisions, masks and child usage 
     const found = await telemetryRecords(h)
     if (!found.some((r) => r.kind === "mask")) throw new Error("no mask record yet")
     if (!found.some((r) => r.kind === "child")) throw new Error("no child record yet")
+    // The file is written in batches at turn ends: wait for the last parent response too.
+    if (found.filter((r) => r.kind === "usage").length < 6) throw new Error("usage not flushed yet")
     return found
   })
   expect(records.some((r) => r.kind === "context" && r.mode === "apply")).toBe(true)

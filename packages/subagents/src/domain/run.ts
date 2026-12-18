@@ -26,19 +26,29 @@ export function isThinkingLevel(value: string): value is ChildThinking {
   return (THINKING_LEVELS as readonly string[]).includes(value)
 }
 
-/** Parse `provider/model` and require the current provider; undefined means inherit the parent. */
+/** Parse `provider/id`; undefined means inherit the parent's model. */
 export function parseModelRef(
   ref: string | undefined,
-  currentProvider: string,
 ): { provider: string; id: string } | undefined | string {
   if (ref === undefined) return undefined
   const slash = ref.indexOf("/")
   if (slash <= 0 || slash === ref.length - 1)
-    return `model must use the current provider (${currentProvider}/...)`
-  const provider = ref.slice(0, slash)
-  if (provider !== currentProvider)
-    return `model must use the current provider (${currentProvider}/...)`
-  return { provider, id: ref.slice(slash + 1) }
+    return `model must be written provider/id (got "${ref}")`
+  return { provider: ref.slice(0, slash), id: ref.slice(slash + 1) }
+}
+
+/**
+ * Whether a child may use this model: the scoped model list (when the user set one) is the
+ * allowlist; the parent's own model is always allowed.
+ */
+export function modelAllowed(
+  model: { provider: string; id: string },
+  scoped: readonly { provider: string; id: string }[],
+  parent: { provider: string; id: string } | undefined,
+): boolean {
+  if (parent && parent.provider === model.provider && parent.id === model.id) return true
+  if (scoped.length === 0) return true
+  return scoped.some((item) => item.provider === model.provider && item.id === model.id)
 }
 
 /** Text blocks of one assistant message, ignoring thinking and tool calls. */

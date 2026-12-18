@@ -1,4 +1,4 @@
-import { isAbsolute, relative } from "node:path"
+import { isAbsolute, join, relative } from "node:path"
 import {
   type ExtensionAPI,
   getAgentDir,
@@ -9,7 +9,14 @@ import { type Events, scopeFrom } from "@internal/contracts"
 import pLimit, { type LimitFunction } from "p-limit"
 import { type Static, Type } from "typebox"
 import { type AgentRunResult, runAgentChild } from "./adapters/agent.ts"
-import { guardAllowsTool, type GuardPolicy, resolvePersona } from "./domain/personas.ts"
+import { loadPersonaFiles } from "./adapters/persona-files.ts"
+import {
+  BUILT_IN_PERSONAS,
+  guardAllowsTool,
+  type GuardPolicy,
+  type PersonaDef,
+  resolvePersona,
+} from "./domain/personas.ts"
 import {
   buildSystemPrompt,
   EMPTY_TOKENS,
@@ -17,6 +24,7 @@ import {
   MAX_ANSWER_BYTES,
   MAX_SECONDS,
   MAX_TURNS,
+  modelAllowed,
   parseModelRef,
 } from "./domain/run.ts"
 
@@ -45,21 +53,26 @@ const defaults: Config = {
   maxSeconds: MAX_SECONDS,
 }
 
-const parameters = Type.Object({
-  agent: Type.String({ description: "Persona: explorer, reviewer or web_searcher" }),
-  task: Type.String({ description: "What the subagent must find out and report back" }),
-  model: Type.Optional(
-    Type.String({ description: "provider/id for the child (default: this session's model)" }),
-  ),
-  thinking: Type.Optional(
-    Type.String({ description: "Thinking level for the child, e.g. low, high" }),
-  ),
-})
+const parameters = (personas: string) =>
+  Type.Object({
+    agent: Type.String({ description: `Persona: ${personas}` }),
+    task: Type.String({ description: "What the subagent must find out and report back" }),
+    model: Type.Optional(
+      Type.String({
+        description:
+          "provider/id for the child (default: the persona's model, else this session's model)",
+      }),
+    ),
+    thinking: Type.Optional(
+      Type.String({ description: "Thinking level for the child, e.g. low, high" }),
+    ),
+  })
 
 export default function subagents(pi: ExtensionAPI) {
   let config: Config | undefined
   let limit: LimitFunction | undefined
-  let registered = false
+  let registeredFor = "" // the persona names the registered tool describes
+  let custom: Record<string, PersonaDef> = {}
   let shutdown = new AbortController() // children must not outlive their session
   let agentsSeq = 0
 
@@ -72,10 +85,28 @@ export default function subagents(pi: ExtensionAPI) {
     shutdown.abort()
     shutdown = new AbortController()
     agentsSeq = 0
-    // shortcut: registered once per runtime; a changed description needs /reload.
-    if (config && !registered) {
-      registered = true
-      register()
+    const files = loadPersonaFiles({
+      userDir: join(getAgentDir(), "epicy", "personas"),
+      // A project can only add personas, and only when trusted; they cannot widen any tool.
+      projectDir: ctx.isProjectTrusted() ? join(ctx.cwd, ".pi", "epicy", "personas") : undefined,
+    })
+    for (const message of files.diagnostics) ctx.ui.notify(message, "warning")
+    custom = files.personas
+    if (config) {
+      // Children only get what the parent has active, and Pi starts with just read, bash, edit
+      // and write. The read-only search tools cost little, so installing this plugin turns them on.
+      const active = new Set(pi.getActiveTools())
+      const available = new Set(pi.getAllTools().map((tool) => tool.name))
+      const missing = ["grep", "find", "ls"].filter(
+        (name) => available.has(name) && !active.has(name),
+      )
+      if (missing.length > 0) pi.setActiveTools([...active, ...missing])
+      // The tool lists the personas the model can pick; register again when that list changed.
+      const listing = personaListing()
+      if (listing !== registeredFor) {
+        registeredFor = listing
+        register(listing)
+      }
     }
   })
   pi.on("session_shutdown", () => shutdown.abort())
@@ -86,9 +117,12 @@ export default function subagents(pi: ExtensionAPI) {
       if (!config || !limit)
         return ctx.ui.notify("pi-subagents is disabled (epicy/subagents.json)", "info")
       const active = effectiveParentTools(pi.getActiveTools())
-      const lines = config.personas.map((name) => {
-        const p = resolvePersona(name, config!, active)
-        return p.ok ? `${name}: ${p.tools.join(", ")}` : `${name}: unavailable (${p.reason})`
+      const lines = personaNames().map((name) => {
+        const p = resolvePersona(name, config!, active, custom)
+        const origin = custom[name] ? ` (${custom[name].origin} file)` : ""
+        return p.ok
+          ? `${name}${origin}: ${p.tools.join(", ")}${p.model ? ` [model ${p.model}]` : ""}`
+          : `${name}${origin}: unavailable (${p.reason})`
       })
       lines.push(
         `parallel ${config.parallel}: running ${limit.activeCount}, queued ${limit.pendingCount}`,
@@ -97,40 +131,66 @@ export default function subagents(pi: ExtensionAPI) {
     },
   })
 
-  function register() {
+  /** Built-ins listed in the config, plus every persona file (a file is enabled by existing). */
+  function personaNames(): string[] {
+    return [...new Set([...(config?.personas ?? []), ...Object.keys(custom)])]
+  }
+
+  function personaListing(): string {
+    return personaNames()
+      .map((name) => {
+        const def = custom[name] ?? BUILT_IN_PERSONAS[name]
+        return def ? `${name} (${def.description})` : name
+      })
+      .join("; ")
+  }
+
+  function register(listing: string) {
     pi.registerTool({
       name: "spawn_subagent",
       label: "spawn_subagent",
       description:
         "Run one read-only persona in-process with an isolated context and get its report: status, " +
-        "summary, evidence, open questions. It sees only the task, not this conversation. explorer: local " +
-        "code; reviewer: a change; web_searcher: comparing external sources (when both search and fetch " +
-        "tools are available).",
+        "summary, evidence, open questions. It sees only the task, not this conversation. " +
+        `Personas: ${listing}. web personas work only when search and fetch tools are available.`,
       promptSnippet:
         "Delegate exploration, review or web research to a separate read-only subagent",
-      parameters,
+      parameters: parameters(listing),
       async execute(_id, params, signal, _onUpdate, ctx) {
         if (!config || !limit) throw new Error("pi-subagents is disabled")
         const persona = resolvePersona(
           params.agent,
           config,
           effectiveParentTools(pi.getActiveTools()),
+          custom,
         )
         if (!persona.ok) throw new Error(`spawn_subagent ${params.agent}: ${persona.reason}`)
 
         const current = ctx.model
         if (!current) throw new Error("spawn_subagent: no model is selected in this session")
-        // A child may only use the parent's provider connection (plan ch.11: 許可された接続先).
-        const parsed = parseModelRef(params.model, current.provider)
+        // Any model the user has credentials for may run a child: `model` of the call, else the
+        // persona's own, else the parent's. A scoped model list (--models) is the allowlist.
+        const parsed = parseModelRef(params.model ?? persona.model)
         if (typeof parsed === "string") throw new Error(`spawn_subagent: ${parsed}`)
         const model =
-          parsed === undefined
-            ? current
-            : (ctx.modelRegistry.find(parsed.provider, parsed.id) ??
-              (() => {
-                throw new Error(`spawn_subagent: model ${params.model} is not available`)
-              })())
-        const requestedThinking = params.thinking ?? ctx.thinkingLevel ?? "off"
+          parsed === undefined ? current : ctx.modelRegistry.find(parsed.provider, parsed.id)
+        if (!model)
+          throw new Error(
+            `spawn_subagent: model ${parsed?.provider}/${parsed?.id} is not available`,
+          )
+        // No credentials check here: Pi resolves auth per request, and a missing login comes back
+        // as the child's error text ("Provider is not configured: ...").
+        if (
+          !modelAllowed(
+            model,
+            ctx.scopedModels.map((scoped) => scoped.model),
+            current,
+          )
+        )
+          throw new Error(
+            `spawn_subagent: model ${model.provider}/${model.id} is not in this session's scoped models`,
+          )
+        const requestedThinking = params.thinking ?? persona.thinking ?? ctx.thinkingLevel ?? "off"
         if (!isThinkingLevel(requestedThinking))
           throw new Error(`spawn_subagent: unknown thinking level "${requestedThinking}"`)
 

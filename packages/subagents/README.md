@@ -16,14 +16,18 @@ pi install npm:@epicy/subagents
 | `reviewer`     | the same, read-only                                       | file, line, severity |
 | `web_searcher` | web search + fetch tools (e.g. `web_search`, `web_fetch`) | URL, version, date   |
 
+- Add your own personas as Markdown files (see "Custom personas" below).
 - The child runs on Pi's Agent Core with the parent's model, auth and tool pipeline
   (`ctx.executeTool()`), so Guard, validation and caches apply to every child tool call.
 - A persona only narrows the parent's active tools: never `bash`, `write`, `edit` or
   `spawn_subagent`. Nested spawns are denied by the allowlist and by Guard.
 - `web_searcher` is available only when both a search-capability and a fetch-capability tool are
   usable; it gets no project AGENTS.md and no local tools.
-- Local personas inherit project AGENTS.md once. Same model and thinking level as the parent unless
-  the call says otherwise (provider must stay the same).
+- Local personas inherit project AGENTS.md once. The child uses the parent's model and thinking
+  level unless the call (`model`, `thinking`) or the persona file says otherwise.
+- `model` may be any `provider/id` you have credentials for, also another provider. If you limited
+  the session with `--models`, only those models (and the parent's) are allowed. A missing login
+  shows up as the child's error text.
 - At most `parallel` children run at once (default 2, max 4). Budgets: `maxTurns` (20), `maxSeconds`
   (180), final report 16 KiB. When a budget is hit the collected report is returned as `partial`.
 - Cancelling the parent aborts in-flight model requests and web fetches; queued children never
@@ -44,6 +48,30 @@ pi install npm:@epicy/subagents
   "webTools": ["web_search", "web_fetch", "web_find"]
 }
 ```
+
+## Custom personas
+
+Put a Markdown file in `~/.pi/agent/epicy/personas/<name>.md` (or `.pi/epicy/personas/<name>.md`
+of a trusted project; the project file wins on the same name). A file is enabled by existing; a
+file named `explorer`, `reviewer` or `web_searcher` replaces that built-in.
+
+```markdown
+---
+tools: read, grep, ls
+description: checks docs for claims the code does not support
+model: openrouter/vendor/some-model
+thinking: low
+---
+
+You check documentation against the code. Quote the line you checked.
+```
+
+- `tools` is required: some of `read`, `grep`, `find`, `ls`, or `web` (the web search and fetch
+  tools, never mixed with local ones). A file can narrow what a child may do, never widen it: a
+  child only gets what the parent has active and Guard allows.
+- `description` is shown to the model next to the name. `model` and `thinking` are optional
+  defaults for this persona. The body is the persona's instructions.
+- Invalid files are reported at start and skipped. `/hagents` shows each persona's origin.
 
 ## Limits
 
