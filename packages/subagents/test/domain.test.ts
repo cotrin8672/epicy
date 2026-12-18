@@ -39,7 +39,7 @@ const enabled = { personas: ["explorer", "reviewer", "web_searcher"] }
 describe("resolvePersona (plan 3.3: capability-based web persona)", () => {
   it.each([
     ["explorer", ["read", "grep", "bash"], ["read", "grep"]],
-    ["explorer", ["read", "search"], ["read", "search"]],
+    ["explorer", ["read", "search", "grep"], ["read", "grep"]],
     ["reviewer", ["read", "ls", "bash", "write"], ["read", "ls"]],
     [
       "web_searcher",

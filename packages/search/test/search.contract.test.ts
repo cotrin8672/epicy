@@ -10,14 +10,17 @@ afterEach(async () => {
 })
 
 // The harness temp dir is also the Pi agent dir, so this is the user-level epicy/<plugin>.json files.
-const config = (expose: string) =>
-  JSON.stringify({ plugins: { search: { enabled: true, expose, limit: 50, perFile: 5 } } })
+const config = (enabled: boolean) =>
+  JSON.stringify({ plugins: { search: { enabled, limit: 50, perFile: 5 } } })
 
-async function runSearch(args: Record<string, string>, files: Record<string, string>) {
+async function runSearch(
+  args: Record<string, string | number | boolean>,
+  files: Record<string, string>,
+) {
   h = await createPiHarness({
     extensions: [search],
-    files: { ...files, ...pluginConfig(config("direct")) },
-    responses: [fauxAssistantMessage(fauxToolCall("search", args)), fauxAssistantMessage("done")],
+    files: { ...files, ...pluginConfig(config(true)) },
+    responses: [fauxAssistantMessage(fauxToolCall("grep", args)), fauxAssistantMessage("done")],
   })
   await h.session.prompt("go")
   const [result] = h.session.sessionManager
@@ -62,19 +65,93 @@ it("keeps no-match and a broken regex apart", async () => {
   })
 })
 
-it("is not registered while expose is off", async () => {
+it("leaves Pi's own grep untouched when disabled", async () => {
   h = await createPiHarness({
     extensions: [search],
-    files: { ...pluginConfig(config("off")) },
+    files: { ...pluginConfig(config(false)) },
     responses: [fauxAssistantMessage("done")],
   })
-  await h.session.prompt("go")
-  expect(h.session.getActiveToolNames()).toContain("read")
-  expect(h.session.getActiveToolNames()).not.toContain("search")
+  const grep = h.session.getAllTools().find((tool) => tool.name === "grep")
+  expect(grep?.description).not.toContain("spread across files")
+  expect(h.session.getActiveToolNames()).not.toContain("grep")
 })
 
-it("exposes the search tool by default when rg is installed", async () => {
-  h = await createPiHarness({ extensions: [search], responses: [fauxAssistantMessage("done")] })
+it("replaces grep by default (no settings file needed)", async () => {
+  h = await createPiHarness({
+    extensions: [search],
+    files: { "a.txt": "needle\n" },
+    responses: [
+      fauxAssistantMessage(fauxToolCall("grep", { pattern: "needle" })),
+      fauxAssistantMessage("done"),
+    ],
+  })
   await h.session.prompt("go")
-  expect(h.session.getActiveToolNames()).toContain("search")
+  expect(h.session.getActiveToolNames()).toContain("grep")
+  expect(JSON.stringify(h.contexts[1])).toContain("1 match in 1 file")
+})
+
+it("accepts Pi's grep parameters: ignoreCase, literal, glob, context, limit", async () => {
+  const files = {
+    "src/a.ts": "one\nHello (world)\nthree\n",
+    "src/b.md": "hello (world)\n",
+  }
+  const result = await runSearch(
+    { pattern: "hello (world)", literal: true, ignoreCase: true, glob: "*.ts", context: 1 },
+    files,
+  )
+  expect(result.text).toBe(
+    ["1 match in 1 file", "src/a.ts", "  1- one", "  2: Hello (world)", "  3- three"].join("\n"),
+  )
+  await h.dispose()
+  const limited = await runSearch(
+    { pattern: "needle", limit: 1 },
+    {
+      "a.txt": "needle\n",
+      "b.txt": "needle\n",
+    },
+  )
+  expect(limited.text.split("\n")[0]).toBe("1 match in 1 of 2 files (truncated)")
+})
+
+it("searches a single file path and a subdirectory relative to it", async () => {
+  const files = { "src/a.ts": "needle\n", "src/deep/b.ts": "needle\n", "other.ts": "needle\n" }
+  expect((await runSearch({ pattern: "needle", path: "src/a.ts" }, files)).text).toBe(
+    ["1 match in 1 file", "a.ts", "  1: needle"].join("\n"),
+  )
+  await h.dispose()
+  const dir = await runSearch({ pattern: "needle", path: "src", glob: "deep/*.ts" }, files)
+  expect(dir.text).toBe(["1 match in 1 file", "deep/b.ts", "  1: needle"].join("\n"))
+  await h.dispose()
+  expect(await runSearch({ pattern: "needle", path: "missing" }, files)).toMatchObject({
+    isError: true,
+    text: expect.stringContaining("Path not found"),
+  })
+})
+
+it("searches hidden files but never .git or secrets", async () => {
+  const result = await runSearch(
+    { pattern: "needle", glob: "**" },
+    {
+      ".github/ci.yml": "needle\n",
+      ".git/config": "needle\n",
+      ".env": "needle=secret\n",
+      ".env.local": "needle=secret\n",
+      "keys/server.key": "needle\n",
+      "ok.txt": "needle\n",
+    },
+  )
+  expect(
+    result.text
+      .split("\n")
+      .slice(1)
+      .filter((line) => !line.startsWith("  ")),
+  ).toEqual([".github/ci.yml", "ok.txt"])
+  expect(result.text).not.toContain("secret")
+})
+
+it("is also what Guard sees: a read of .env through grep's path argument is still asked/denied", async () => {
+  // Guard treats grep as filesystem.read, so naming .env as the path is its job (see guard tests);
+  // here we only check the tool does not search it through a directory walk.
+  const result = await runSearch({ pattern: "needle" }, { ".env": "needle\n" })
+  expect(result.text).toBe("No matches.")
 })

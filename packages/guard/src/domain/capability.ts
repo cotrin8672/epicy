@@ -12,7 +12,6 @@ const CAPABILITIES: Record<string, Capability> = {
   grep: "filesystem.read",
   find: "filesystem.read",
   ls: "filesystem.read",
-  search: "filesystem.read",
   write: "filesystem.write",
   edit: "filesystem.write",
   apply_patch: "filesystem.write",

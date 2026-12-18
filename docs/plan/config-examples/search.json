@@ -1,6 +1,5 @@
 {
   "enabled": true,
-  "expose": "direct",
   "limit": 50,
   "perFile": 5
 }

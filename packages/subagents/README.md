@@ -12,7 +12,7 @@ pi install npm:@epicy/subagents
 
 | Persona        | Tools                                                     | Reports              |
 | -------------- | --------------------------------------------------------- | -------------------- |
-| `explorer`     | `read`, `grep`, `find`, `ls` (+ `search`)                 | files and symbols    |
+| `explorer`     | `read`, `grep`, `find`, `ls`                              | files and symbols    |
 | `reviewer`     | the same, read-only                                       | file, line, severity |
 | `web_searcher` | web search + fetch tools (e.g. `web_search`, `web_fetch`) | URL, version, date   |
 

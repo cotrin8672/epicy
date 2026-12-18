@@ -351,7 +351,7 @@ async function telemetryRecords(h: PiHarness): Promise<TelemetryRecord[]> {
   })
 }
 
-it("Search × Subagents: an explorer reuses the parent search tool through the nested pipeline", async () => {
+it("Search × Subagents: an explorer reuses the parent grep (epicy/search) through the nested pipeline", async () => {
   const h = await harness({
     extensions: [search, subagents],
     files: {
@@ -359,7 +359,7 @@ it("Search × Subagents: an explorer reuses the parent search tool through the n
       ...pluginConfig(
         JSON.stringify({
           plugins: {
-            search: { enabled: true, expose: "direct", limit: 50, perFile: 5 },
+            search: { enabled: true, limit: 50, perFile: 5 },
             subagents: { personas: ["explorer"] },
           },
         }),
@@ -369,7 +369,7 @@ it("Search × Subagents: an explorer reuses the parent search tool through the n
       fauxAssistantMessage(
         fauxToolCall("spawn_subagent", { agent: "explorer", task: "find needle" }),
       ),
-      fauxAssistantMessage(fauxToolCall("search", { pattern: "needle" })),
+      fauxAssistantMessage(fauxToolCall("grep", { pattern: "needle" })),
       fauxAssistantMessage("status: completed; evidence: code.txt:2"),
       fauxAssistantMessage("done"),
     ],
@@ -380,6 +380,8 @@ it("Search × Subagents: an explorer reuses the parent search tool through the n
     isError: false,
     text: expect.stringMatching(/^explorer: completed \(2 requests/),
   })
+  // The result carries epicy/search's own header, not Pi's grep format.
+  expect(JSON.stringify(h.contexts[2])).toContain("1 match in 1 file")
   expect(JSON.stringify(h.contexts[2])).toContain("needle here")
 })
 

@@ -30,7 +30,7 @@ export type DecideRequest = {
   paths: Paths
 }
 
-const READ_TOOLS = new Set(["read", "grep", "find", "ls", "search"])
+const READ_TOOLS = new Set(["read", "grep", "find", "ls"])
 const SENSITIVE_DIRS = new Set([".ssh", ".git"])
 const APPROVED_SEARCH_TOOLS = new Set(["web_search"])
 const APPROVED_FETCH_TOOLS = new Set(["web_fetch", "web_find", "web_click"])
@@ -156,8 +156,8 @@ export function decide(request: DecideRequest): Decision {
     const raw = pathOf(input)
     if (raw === undefined) {
       // grep, find, ls and search default to the working directory.
-      // shortcut: a directory search is judged by its starting path only; grep/search rely on rg
-      // skipping hidden and git-ignored files (.env, .ssh, .git). Check each hit if that ever changes.
+      // shortcut: a directory search is judged by its starting path only; epicy's grep skips .git and
+      // secrets (.env, .ssh, keys) itself, Pi's own grep does not. Check each hit if that matters.
       if (action === "read") return { verdict: "allow", reason: "read inside allowed roots" }
       return { verdict: blocked, reason: "write target is unknown" }
     }

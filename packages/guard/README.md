@@ -11,7 +11,7 @@ pi install npm:@epicy/guard
 
 | Capability         | Tools                                    | trusted                   | restricted                        |
 | ------------------ | ---------------------------------------- | ------------------------- | --------------------------------- |
-| `filesystem.read`  | `read`, `grep`, `find`, `ls`, `search`   | allow inside roots        | allow inside roots                |
+| `filesystem.read`  | `read`, `grep`, `find`, `ls`             | allow inside roots        | allow inside roots                |
 | `filesystem.write` | `write`, `edit`, `apply_patch`           | allow inside roots        | allow inside roots                |
 | `shell.execute`    | `bash`, `powershell`                     | allow, ask if destructive | deny                              |
 | `network.search`   | `web_search`, approved Exa MCP search    | allow                     | only configured `web.searchHosts` |

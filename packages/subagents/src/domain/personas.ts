@@ -57,7 +57,7 @@ export type ResolvedPersona =
   | { ok: false; reason: string }
 
 const REPORT = "Answer with: status (completed or partial), summary, evidence, open questions."
-const READ_ONLY = ["read", "grep", "find", "ls", "search"]
+const READ_ONLY = ["read", "grep", "find", "ls"]
 // Tools that reach local files or run code in other ways; never a web capability.
 const NOT_WEB = ["apply_patch", "codemode", "tool_search"]
 export const DEFAULT_WEB_TOOLS = ["web_search", "web_fetch", "web_find"]

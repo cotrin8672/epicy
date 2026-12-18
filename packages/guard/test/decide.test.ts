@@ -62,7 +62,13 @@ const table: [string, Partial<DecideRequest>, Verdict, Verdict][] = [
   ["apply_patch without a path", { tool: "apply_patch", input: {} }, "ask", "deny"],
   ["ls defaults to cwd", { tool: "ls", input: {} }, "allow", "allow"],
   ["grep outside", { tool: "grep", input: { pattern: "x", path: "/etc" } }, "ask", "deny"],
-  ["search inside", { tool: "search", input: { path: "src" } }, "allow", "allow"],
+  ["grep inside", { tool: "grep", input: { path: "src" } }, "allow", "allow"],
+  [
+    "a tool named search is not a known read tool",
+    { tool: "search", input: { path: "/etc" } },
+    "ask",
+    "deny",
+  ],
   [
     "read in an extra root",
     { tool: "read", input: { path: "/shared/a.ts" }, roots: ["/work", "/shared"] },
@@ -626,10 +632,10 @@ describe("capabilities", () => {
   ] as const)("%s => %s", (tool, capability) => {
     expect(capabilityOf(tool)).toBe(capability)
   })
-  it.each(["codemode", "unknown"])("%s is unclassified", (tool) => {
+  it.each(["codemode", "unknown", "search"])("%s is unclassified", (tool) => {
     expect(capabilityOf(tool)).toBeUndefined()
   })
-  it.each(["find", "ls", "grep", "search"])("%s is a filesystem read", (tool) => {
+  it.each(["find", "ls", "grep"])("%s is a filesystem read", (tool) => {
     expect(capabilityOf(tool)).toBe("filesystem.read")
   })
 })
